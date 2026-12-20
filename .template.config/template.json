@@ -1,0 +1,371 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "Pragma",
+  "classifications": [
+    "Web",
+    "API",
+    "Hexagonal",
+    "DDD"
+  ],
+  "identity": "Pragma.Archetype.DotnetStreams",
+  "name": "Pragma .NET API archetype (streams)",
+  "description": "Hexagonal .NET 10 API with streaming (IAsyncEnumerable, SSE), DDD, EF Core, Redis, Azure Service Bus and Microsoft Entra ID. Optional profiles: BIAN v14, ISO 20022, consumer worker and Cosmos DB.",
+  "shortName": "pragma-dotnet-streams",
+  "tags": {
+    "language": "C#",
+    "type": "project"
+  },
+  "sourceName": "Pragma.Accounts",
+  "preferNameDirectory": true,
+  "symbols": {
+    "bian": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "false",
+      "description": "Include the BIAN v14 Current Account profile (Api.Bian, contracts/bian) and rename the domain to BIAN names"
+    },
+    "iso20022": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "false",
+      "description": "Include the ISO 20022 camt.053 adapter (camt.053.001.13 by default, camt.053.001.08 with Iso20022:Camt053Version) with its versioned XSD contracts (Iso20022, BalanceStatement)"
+    },
+    "consumer": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "false",
+      "description": "Include the Azure Service Bus consumer worker (Consumer, HandleAccountEventUseCase)"
+    },
+    "cosmos": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "false",
+      "description": "Include the Azure Cosmos DB repository (Persistence:Provider=Cosmos)"
+    },
+    "BianRenameAggregateNamespace": {
+      "type": "generated",
+      "generator": "switch",
+      "datatype": "string",
+      "parameters": {
+        "evaluator": "C++",
+        "datatype": "string",
+        "cases": [
+          {
+            "condition": "(bian)",
+            "value": "CurrentAccountFacilityAggregate"
+          },
+          {
+            "condition": "(!bian)",
+            "value": "AccountAggregate"
+          }
+        ]
+      },
+      "replaces": "AccountAggregate"
+    },
+    "BianRenameEventOpened": {
+      "type": "generated",
+      "generator": "switch",
+      "datatype": "string",
+      "parameters": {
+        "evaluator": "C++",
+        "datatype": "string",
+        "cases": [
+          {
+            "condition": "(bian)",
+            "value": "CurrentAccountFacilityInitiated"
+          },
+          {
+            "condition": "(!bian)",
+            "value": "AccountOpened"
+          }
+        ]
+      },
+      "replaces": "AccountOpened"
+    },
+    "BianRenameEventUpdated": {
+      "type": "generated",
+      "generator": "switch",
+      "datatype": "string",
+      "parameters": {
+        "evaluator": "C++",
+        "datatype": "string",
+        "cases": [
+          {
+            "condition": "(bian)",
+            "value": "CurrentAccountFacilityUpdated"
+          },
+          {
+            "condition": "(!bian)",
+            "value": "AccountUpdated"
+          }
+        ]
+      },
+      "replaces": "AccountUpdated"
+    },
+    "BianRenameEventDeleted": {
+      "type": "generated",
+      "generator": "switch",
+      "datatype": "string",
+      "parameters": {
+        "evaluator": "C++",
+        "datatype": "string",
+        "cases": [
+          {
+            "condition": "(bian)",
+            "value": "CurrentAccountFacilityDeleted"
+          },
+          {
+            "condition": "(!bian)",
+            "value": "AccountDeleted"
+          }
+        ]
+      },
+      "replaces": "AccountDeleted"
+    },
+    "BianRenameRepositoryPort": {
+      "type": "generated",
+      "generator": "switch",
+      "datatype": "string",
+      "parameters": {
+        "evaluator": "C++",
+        "datatype": "string",
+        "cases": [
+          {
+            "condition": "(bian)",
+            "value": "ICurrentAccountFacilityRepository"
+          },
+          {
+            "condition": "(!bian)",
+            "value": "IAccountRepository"
+          }
+        ]
+      },
+      "replaces": "IAccountRepository"
+    },
+    "BianRenameCreateUseCase": {
+      "type": "generated",
+      "generator": "switch",
+      "datatype": "string",
+      "parameters": {
+        "evaluator": "C++",
+        "datatype": "string",
+        "cases": [
+          {
+            "condition": "(bian)",
+            "value": "InitiateCurrentAccountFacilityUseCase"
+          },
+          {
+            "condition": "(!bian)",
+            "value": "CreateAccountUseCase"
+          }
+        ]
+      },
+      "replaces": "CreateAccountUseCase"
+    },
+    "BianRenameReplaceUseCase": {
+      "type": "generated",
+      "generator": "switch",
+      "datatype": "string",
+      "parameters": {
+        "evaluator": "C++",
+        "datatype": "string",
+        "cases": [
+          {
+            "condition": "(bian)",
+            "value": "ReplaceCurrentAccountFacilityUseCase"
+          },
+          {
+            "condition": "(!bian)",
+            "value": "UpdateAccountUseCase"
+          }
+        ]
+      },
+      "replaces": "UpdateAccountUseCase"
+    },
+    "BianRenameUpdateUseCase": {
+      "type": "generated",
+      "generator": "switch",
+      "datatype": "string",
+      "parameters": {
+        "evaluator": "C++",
+        "datatype": "string",
+        "cases": [
+          {
+            "condition": "(bian)",
+            "value": "UpdateCurrentAccountFacilityUseCase"
+          },
+          {
+            "condition": "(!bian)",
+            "value": "PatchAccountUseCase"
+          }
+        ]
+      },
+      "replaces": "PatchAccountUseCase"
+    },
+    "BianRenameRetrieveUseCase": {
+      "type": "generated",
+      "generator": "switch",
+      "datatype": "string",
+      "parameters": {
+        "evaluator": "C++",
+        "datatype": "string",
+        "cases": [
+          {
+            "condition": "(bian)",
+            "value": "RetrieveCurrentAccountFacilityUseCase"
+          },
+          {
+            "condition": "(!bian)",
+            "value": "GetAccountUseCase"
+          }
+        ]
+      },
+      "replaces": "GetAccountUseCase"
+    },
+    "BianRenameModelContext": {
+      "type": "generated",
+      "generator": "switch",
+      "datatype": "string",
+      "parameters": {
+        "evaluator": "C++",
+        "datatype": "string",
+        "cases": [
+          {
+            "condition": "(bian)",
+            "value": "Model.CurrentAccount"
+          },
+          {
+            "condition": "(!bian)",
+            "value": "Model.Accounts"
+          }
+        ]
+      },
+      "replaces": "Model.Accounts"
+    },
+    "BianRenamePortsContext": {
+      "type": "generated",
+      "generator": "switch",
+      "datatype": "string",
+      "parameters": {
+        "evaluator": "C++",
+        "datatype": "string",
+        "cases": [
+          {
+            "condition": "(bian)",
+            "value": "Ports.CurrentAccount"
+          },
+          {
+            "condition": "(!bian)",
+            "value": "Ports.Accounts"
+          }
+        ]
+      },
+      "replaces": "Ports.Accounts"
+    },
+    "BianRenameUseCasesContext": {
+      "type": "generated",
+      "generator": "switch",
+      "datatype": "string",
+      "parameters": {
+        "evaluator": "C++",
+        "datatype": "string",
+        "cases": [
+          {
+            "condition": "(bian)",
+            "value": "UseCases.CurrentAccount"
+          },
+          {
+            "condition": "(!bian)",
+            "value": "UseCases.Accounts"
+          }
+        ]
+      },
+      "replaces": "UseCases.Accounts"
+    }
+  },
+  "sources": [
+    {
+      "source": "./",
+      "target": "./",
+      "modifiers": [
+        {
+          "exclude": [
+            "**/bin/**",
+            "**/obj/**",
+            "**/TestResults/**",
+            "**/StrykerOutput/**",
+            ".git/**",
+            "**/packages.lock.json",
+            "Pragma.Archetypes.Templates.csproj",
+            "REPORTE-DDD.md",
+            "**/.DS_Store"
+          ]
+        },
+        {
+          "condition": "(!bian)",
+          "exclude": [
+            "src/infrastructure/entry-points/Pragma.Accounts.Infrastructure.Api.Bian/**",
+            "contracts/bian/**",
+            "docs/bian.md",
+            "scripts/bian-fetch.sh",
+            "tests/Pragma.Accounts.Tests/Profiles/Bian/**"
+          ]
+        },
+        {
+          "condition": "(!iso20022)",
+          "exclude": [
+            "src/infrastructure/driven-adapters/Pragma.Accounts.Infrastructure.Iso20022/**",
+            "contracts/iso20022/**",
+            "src/domain/Pragma.Accounts.Domain.Model/Accounts/BalanceStatement.cs",
+            "src/domain/Pragma.Accounts.Domain.Ports/Accounts/IBalanceStatementGateway.cs",
+            "tests/Pragma.Accounts.Tests/Profiles/Iso20022/**"
+          ]
+        },
+        {
+          "condition": "(!consumer)",
+          "exclude": [
+            "src/infrastructure/entry-points/Pragma.Accounts.Infrastructure.Consumer/**",
+            "src/domain/Pragma.Accounts.Domain.UseCases/Accounts/HandleAccountEventUseCase.cs",
+            "src/domain/Pragma.Accounts.Domain.Ports/Accounts/IProcessedMessageStore.cs",
+            "src/domain/Pragma.Accounts.Domain.Ports/Accounts/IAccountEventProjection.cs",
+            "src/domain/Pragma.Accounts.Domain.Model/Accounts/MessageReservation.cs",
+            "tests/Pragma.Accounts.Tests/Profiles/Consumer/**"
+          ]
+        },
+        {
+          "condition": "(!cosmos)",
+          "exclude": [
+            "src/infrastructure/driven-adapters/Pragma.Accounts.Infrastructure.Cosmos/**",
+            "tests/Pragma.Accounts.Tests/Profiles/Cosmos/**"
+          ]
+        }
+      ]
+    }
+  ],
+  "specialCustomOperations": {
+    "**/*.slnx": {
+      "operations": [
+        {
+          "type": "conditional",
+          "configuration": {
+            "actionableIf": [
+              "<!--#if"
+            ],
+            "actionableElse": [
+              "<!--#else"
+            ],
+            "actionableElseif": [
+              "<!--#elseif"
+            ],
+            "endif": [
+              "<!--#endif"
+            ],
+            "trim": "true",
+            "wholeLine": "true"
+          }
+        }
+      ]
+    }
+  },
+  "postActions": []
+}

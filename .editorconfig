@@ -11,15 +11,53 @@ indent_size = 4
 [*.{json,yml,yaml,props,csproj,slnx,xml}]
 indent_size = 2
 
+[*.md]
+trim_trailing_whitespace = false
+
 [*.cs]
-# Estilo
+# Style
 csharp_style_namespace_declarations = file_scoped:warning
 csharp_prefer_braces = true:warning
 csharp_style_var_for_built_in_types = true:suggestion
 csharp_style_var_when_type_is_apparent = true:suggestion
 dotnet_sort_system_directives_first = true
 
-# Constantes privadas en PascalCase (regla mas especifica que la de campos)
+# ---- Naming (NOM-O-003) ----
+# Interfaces start with I
+dotnet_naming_rule.interfaces_start_with_i.symbols = interfaces
+dotnet_naming_rule.interfaces_start_with_i.style = begins_with_i
+dotnet_naming_rule.interfaces_start_with_i.severity = warning
+dotnet_naming_symbols.interfaces.applicable_kinds = interface
+dotnet_naming_style.begins_with_i.required_prefix = I
+dotnet_naming_style.begins_with_i.capitalization = pascal_case
+
+# Type parameters start with T
+dotnet_naming_rule.type_parameters_start_with_t.symbols = type_parameters
+dotnet_naming_rule.type_parameters_start_with_t.style = begins_with_t
+dotnet_naming_rule.type_parameters_start_with_t.severity = warning
+dotnet_naming_symbols.type_parameters.applicable_kinds = type_parameter
+dotnet_naming_style.begins_with_t.required_prefix = T
+dotnet_naming_style.begins_with_t.capitalization = pascal_case
+
+# Types, methods, properties and events in PascalCase (acronyms follow the .NET convention: Id, Http, Api)
+dotnet_naming_rule.types_pascal_case.symbols = types
+dotnet_naming_rule.types_pascal_case.style = pascal
+dotnet_naming_rule.types_pascal_case.severity = warning
+dotnet_naming_symbols.types.applicable_kinds = class, struct, enum, delegate
+dotnet_naming_rule.members_pascal_case.symbols = members
+dotnet_naming_rule.members_pascal_case.style = pascal
+dotnet_naming_rule.members_pascal_case.severity = warning
+dotnet_naming_symbols.members.applicable_kinds = method, property, event
+dotnet_naming_style.pascal.capitalization = pascal_case
+
+# Parameters and locals in camelCase
+dotnet_naming_rule.parameters_camel_case.symbols = parameters
+dotnet_naming_rule.parameters_camel_case.style = camel
+dotnet_naming_rule.parameters_camel_case.severity = warning
+dotnet_naming_symbols.parameters.applicable_kinds = parameter, local
+dotnet_naming_style.camel.capitalization = camel_case
+
+# Private constants in PascalCase (more specific than the field rule)
 dotnet_naming_rule.private_constants.symbols = private_constants
 dotnet_naming_rule.private_constants.style = pascal
 dotnet_naming_rule.private_constants.severity = warning
@@ -27,7 +65,7 @@ dotnet_naming_symbols.private_constants.applicable_kinds = field
 dotnet_naming_symbols.private_constants.applicable_accessibilities = private
 dotnet_naming_symbols.private_constants.required_modifiers = const
 
-# Nombres: campos privados con _camelCase
+# Private fields as _camelCase
 dotnet_naming_rule.private_fields.symbols = private_fields
 dotnet_naming_rule.private_fields.style = underscore_camel
 dotnet_naming_rule.private_fields.severity = warning
@@ -36,17 +74,55 @@ dotnet_naming_symbols.private_fields.applicable_accessibilities = private
 dotnet_naming_style.underscore_camel.capitalization = camel_case
 dotnet_naming_style.underscore_camel.required_prefix = _
 
-# Campos static readonly privados en PascalCase (constantes logicas)
+# Private static readonly fields in PascalCase (logical constants)
 dotnet_naming_rule.private_static_readonly.symbols = private_static_readonly
 dotnet_naming_rule.private_static_readonly.style = pascal
 dotnet_naming_rule.private_static_readonly.severity = warning
 dotnet_naming_symbols.private_static_readonly.applicable_kinds = field
 dotnet_naming_symbols.private_static_readonly.applicable_accessibilities = private
 dotnet_naming_symbols.private_static_readonly.required_modifiers = static, readonly
-dotnet_naming_style.pascal.capitalization = pascal_case
 
-# Seguridad y fiabilidad: estos analizadores rompen el build
+# ---- Security and reliability: these analyzers break the build ----
 dotnet_diagnostic.CA2100.severity = error
 dotnet_diagnostic.CA5350.severity = error
 dotnet_diagnostic.CA5351.severity = error
 dotnet_diagnostic.CA2016.severity = warning
+
+# ---- Complexity (PERF-O-002): cyclomatic complexity and class coupling break the build ----
+dotnet_diagnostic.CA1502.severity = error
+dotnet_diagnostic.CA1506.severity = error
+# CA1502 threshold: CodeMetricsConfig.txt
+# CA1506 threshold: CodeMetricsConfig.txt
+
+# ---- Blocking calls on pool threads (PERF-O-004) ----
+# CA1849: call async methods inside async methods. CA2007: ConfigureAwait in library code.
+# VSTHRD002: no .Result / .Wait() / GetAwaiter().GetResult(). RS0030: banned symbols (see BannedSymbols.txt).
+dotnet_diagnostic.CA1849.severity = error
+dotnet_diagnostic.CA2007.severity = error
+dotnet_diagnostic.VSTHRD002.severity = error
+dotnet_diagnostic.VSTHRD103.severity = error
+dotnet_diagnostic.RS0030.severity = error
+
+# EF Core migrations are generated code
+[**/Migrations/*.cs]
+generated_code = true
+dotnet_diagnostic.CA1062.severity = none
+dotnet_analyzer_diagnostic.severity = none
+
+# Files generated by the SDK/test frameworks in obj/
+[**/obj/**/*.cs]
+generated_code = true
+dotnet_analyzer_diagnostic.severity = none
+dotnet_diagnostic.RS0030.severity = none
+dotnet_diagnostic.VSTHRD002.severity = none
+dotnet_diagnostic.CA1849.severity = none
+
+# Tests: xUnit names use underscores and tests are not library code
+[tests/**.cs]
+dotnet_diagnostic.CA2007.severity = none
+dotnet_diagnostic.CA1707.severity = none
+dotnet_diagnostic.CA1502.severity = none
+dotnet_diagnostic.CA1506.severity = none
+dotnet_diagnostic.VSTHRD200.severity = none
+dotnet_diagnostic.VSTHRD003.severity = none
+dotnet_naming_rule.members_pascal_case.severity = none

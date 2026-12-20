@@ -1,0 +1,16 @@
+M:System.Threading.Tasks.Task.Wait();Do not block on tasks: await them
+M:System.Threading.Tasks.Task.Wait(System.Int32);Do not block on tasks: await them
+M:System.Threading.Tasks.Task.Wait(System.TimeSpan);Do not block on tasks: await them
+M:System.Threading.Tasks.Task.WaitAll(System.Threading.Tasks.Task[]);Use await Task.WhenAll
+M:System.Threading.Tasks.Task.WaitAny(System.Threading.Tasks.Task[]);Use await Task.WhenAny
+P:System.Threading.Tasks.Task`1.Result;Do not block on tasks: await them
+M:System.Runtime.CompilerServices.TaskAwaiter.GetResult();Do not block on tasks: await them
+M:System.Runtime.CompilerServices.TaskAwaiter`1.GetResult();Do not block on tasks: await them
+M:System.Threading.Thread.Sleep(System.Int32);Use await Task.Delay
+M:System.Threading.Thread.Sleep(System.TimeSpan);Use await Task.Delay
+P:System.DateTime.Now;Use TimeProvider
+P:System.DateTime.UtcNow;Use TimeProvider
+P:System.DateTimeOffset.Now;Use TimeProvider
+P:System.DateTimeOffset.UtcNow;Use TimeProvider
+T:System.Net.WebClient;Use HttpClient created by IHttpClientFactory
+M:System.Net.Http.HttpClient.#ctor;Inject HttpClient through IHttpClientFactory (typed client)

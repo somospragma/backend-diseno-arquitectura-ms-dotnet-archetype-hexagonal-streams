@@ -8,8 +8,8 @@ using Pragma.Accounts.Infrastructure.Helpers;
 namespace Pragma.Accounts.Infrastructure.Api;
 
 /// <summary>
-/// Traduce excepciones a RFC 7807 (application/problem+json) con el codigo de negocio
-/// en la extension "code". Los errores inesperados no filtran detalles internos.
+/// Translates exceptions to RFC 7807 (application/problem+json) with the business code in the "code"
+/// extension. Unexpected errors never leak internal details.
 /// </summary>
 internal sealed partial class DomainExceptionHandler(
     IProblemDetailsService problemDetails,
@@ -17,24 +17,36 @@ internal sealed partial class DomainExceptionHandler(
 {
     private static readonly Dictionary<string, int> StatusByCode = new()
     {
+        [ErrorCatalog.Unauthorized.Code] = StatusCodes.Status401Unauthorized,
+        [ErrorCatalog.Forbidden.Code] = StatusCodes.Status403Forbidden,
         [ErrorCatalog.AccountNotFound.Code] = StatusCodes.Status404NotFound,
         [ErrorCatalog.AccountAlreadyExists.Code] = StatusCodes.Status409Conflict,
+        [ErrorCatalog.IdempotencyRequestInProgress.Code] = StatusCodes.Status409Conflict,
         [ErrorCatalog.AccountInvalidState.Code] = StatusCodes.Status422UnprocessableEntity,
+        [ErrorCatalog.IdempotencyKeyReused.Code] = StatusCodes.Status422UnprocessableEntity,
         [ErrorCatalog.ValidationError.Code] = StatusCodes.Status400BadRequest,
+        [ErrorCatalog.PreconditionFailed.Code] = StatusCodes.Status412PreconditionFailed,
+        [ErrorCatalog.PreconditionRequired.Code] = StatusCodes.Status428PreconditionRequired,
+        [ErrorCatalog.TooManyRequests.Code] = StatusCodes.Status429TooManyRequests,
         [ErrorCatalog.EventPublisherUnavailable.Code] = StatusCodes.Status503ServiceUnavailable,
         [ErrorCatalog.CreditScoreUnavailable.Code] = StatusCodes.Status503ServiceUnavailable,
+        [ErrorCatalog.PersistenceUnavailable.Code] = StatusCodes.Status503ServiceUnavailable,
+        [ErrorCatalog.UnexpectedError.Code] = StatusCodes.Status500InternalServerError,
     };
+
+    /// <summary>HTTP status of every catalog code. Exposed so the contract test can pin it.</summary>
+    internal static IReadOnlyDictionary<string, int> Statuses => StatusByCode;
 
     public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(httpContext);
         ArgumentNullException.ThrowIfNull(exception);
-
         var (status, error, detail) = exception switch
         {
             BusinessException business => (StatusFor(business.Error), business.Error, business.Message),
             TechnicalException technical => (StatusFor(technical.Error), technical.Error, technical.Error.DefaultMessage),
             BadHttpRequestException badRequest => (badRequest.StatusCode, ErrorCatalog.ValidationError, "Malformed request"),
+            UnauthorizedAccessException => (StatusCodes.Status401Unauthorized, ErrorCatalog.Unauthorized, ErrorCatalog.Unauthorized.DefaultMessage),
             _ => (StatusCodes.Status500InternalServerError, ErrorCatalog.UnexpectedError, ErrorCatalog.UnexpectedError.DefaultMessage),
         };
 

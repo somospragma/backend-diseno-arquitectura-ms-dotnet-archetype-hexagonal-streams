@@ -32,10 +32,25 @@ jobs:
       - name: Build
         run: dotnet build Pragma.Accounts.slnx -c Release --no-restore
       # Unitarios, integracion (WebApplicationFactory) y arquitectura (ArchUnitNET).
-      # Gate de cobertura 90%% de lineas en tests/Pragma.Accounts.Tests/testconfig.json (coverlet.MTP).
-      - name: Test & coverage gate (90%%)
+      # Gate de cobertura 90% de lineas en tests/Pragma.Accounts.Tests/testconfig.json (coverlet.MTP).
+      - name: Test & coverage gate (90%)
         run: dotnet test --solution Pragma.Accounts.slnx -c Release --no-build --coverlet
-      - name: Mutation testing (domain, umbral 60%%)
+      - name: Domain coverage gate (90%)
+        run: python3 scripts/check-domain-coverage.py --threshold 90
+      - name: AsyncAPI contract validation
+        run: npx --yes @asyncapi/cli@6.3.1 validate docs/asyncapi.yaml
+      - name: Migration bundle (artifact applied by the release pipeline)
+        run: |
+          dotnet ef migrations bundle \
+            --project src/infrastructure/driven-adapters/Pragma.Accounts.Infrastructure.Persistence \
+            --startup-project src/application/Pragma.Accounts.Application \
+            --self-contained -r linux-x64 --configuration Release --force -o efbundle
+      - name: Publish migration bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: efbundle
+          path: efbundle
+      - name: Mutation testing (domain, umbral 60%)
         working-directory: tests/Pragma.Accounts.Tests
         run: dotnet stryker --configuration Release
       # SCA sobre los packages.lock.json (dependencias reales, incluidas transitivas).
@@ -61,6 +76,36 @@ jobs:
           name: sbom-cyclonedx
           path: sbom.cdx.json
 
+  template:
+    name: Plantilla dotnet new (${{ matrix.variant }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [all-false, all-true]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Install the template
+        run: dotnet new install ./
+      - name: Generate the variant
+        run: |
+          flag=false
+          if [ "${{ matrix.variant }}" = "all-true" ]; then flag=true; fi
+          dotnet new pragma-dotnet-streams -n Contoso.Billing -o "$RUNNER_TEMP/generated" \
+            --bian "$flag" --iso20022 "$flag" --consumer "$flag" --cosmos "$flag"
+      # The generated project has no packages.lock.json (they depend on the chosen profiles): CI=false disables the locked restore.
+      - name: Restore, build and test the generated project
+        working-directory: ${{ runner.temp }}/generated
+        env:
+          CI: 'false'
+          SKIP_CONTAINER_TESTS: 'true'
+        run: |
+          dotnet restore Contoso.Billing.slnx
+          dotnet build Contoso.Billing.slnx -c Release --no-restore
+          dotnet test --solution Contoso.Billing.slnx -c Release --no-build
   sonar:
     name: SonarCloud
     runs-on: ubuntu-latest
