@@ -39,14 +39,14 @@ public sealed record Accountstatustypevalues
     public string? Value { get; init; }
 }
 
-/// <summary>BIAN schema Balance (subset): amount as text plus its ISO 4217 currency.</summary>
+/// <summary>BIAN schema Balance (subset). The official schema has no amount field: the example carries the amount in AssetHolding; the currency travels in AccountCurrency.</summary>
 public sealed record Balance
 {
-    [JsonPropertyName("AmountValue")]
-    public string? AmountValue { get; init; }
+    [JsonPropertyName("AssetHolding")]
+    public string? AssetHolding { get; init; }
 
-    [JsonPropertyName("AmountCurrency")]
-    public string? AmountCurrency { get; init; }
+    [JsonPropertyName("CreditDebitIndicator")]
+    public string? CreditDebitIndicator { get; init; }
 }
 
 /// <summary>Fields shared by the four CurrentAccountFacility schemas (subset implemented by this profile).</summary>

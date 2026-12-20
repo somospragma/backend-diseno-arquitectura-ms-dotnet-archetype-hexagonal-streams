@@ -3,6 +3,7 @@ using Pragma.Accounts.Domain.Ports.Accounts;
 using Pragma.Accounts.Domain.UseCases.Accounts;
 using Pragma.Accounts.Infrastructure.Cosmos;
 namespace Pragma.Accounts.Tests.Profiles.Cosmos;
+
 public sealed class CosmosArchitectureTests
 {
     private static readonly System.Reflection.Assembly CosmosAssembly = typeof(CosmosOptions).Assembly;

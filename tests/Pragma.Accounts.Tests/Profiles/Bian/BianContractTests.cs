@@ -41,7 +41,7 @@ public sealed class BianContractTests
         {
             var parts = operation.Split(' ');
             var method = Child(Child(paths, parts[1]), parts[0].ToLowerInvariant());
-            Assert.Equal(parts[2], Scalar(Child(method, "operationId")));
+            Assert.Equal(parts[2], Scalar(method.Children[new YamlScalarNode("operationId")]));
         }
     }
     [Fact]

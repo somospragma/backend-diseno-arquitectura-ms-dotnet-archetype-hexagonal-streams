@@ -31,7 +31,7 @@ public sealed class BianEndpointTests
         CustomerReference = new ItemInventory { ItemInventoryType = "ana.perez@example.com" },
         AccountType = new Currentaccounttypevalues { Value = "PersonalCurrentAccount" },
         AccountCurrency = "USD",
-        AccountBalance = new Balance { AmountValue = "10.50", AmountCurrency = "USD" },
+        AccountBalance = new Balance { AssetHolding = "10.50" },
     };
     [Fact]
     public async Task Initiate_OpensTheAccountAndReturnsTheBianView()
@@ -40,7 +40,7 @@ public sealed class BianEndpointTests
         var result = await BianCurrentAccountEndpoints.InitiateAsync(InitiateBody(), _user, useCase, _ct);
         Assert.Equal("Ana Perez", result.Value!.CurrentAccountNumber!.Name);
         Assert.Equal("PersonalCurrentAccount", result.Value.AccountType!.Value);
-        Assert.Equal("10.50", result.Value.AccountBalance!.AmountValue);
+        Assert.Equal("10.50", result.Value.AccountBalance!.AssetHolding);
         Assert.Equal("Enabled", result.Value.AccountStatus!.Value);
         await _accounts.Received(1).SaveAsync(
             Arg.Is<Account>(a => a.AccountType.Value == "PERSONAL" && a.OwnerId == "owner-1" && a.Balance.Amount == 10.50m),
@@ -53,7 +53,7 @@ public sealed class BianEndpointTests
         var result = await BianCurrentAccountEndpoints.RetrieveAsync("acc-1", _user, Reader(), _ct);
         Assert.Equal("acc-1", result.Value!.CurrentAccountNumber!.Account);
         Assert.Equal("StandardCurrentAccount", result.Value.AccountType!.Value);
-        Assert.Equal("100", result.Value.AccountBalance!.AmountValue);
+        Assert.Equal("100", result.Value.AccountBalance!.AssetHolding);
         Assert.Equal("USD", result.Value.AccountCurrency);
     }
     [Fact]

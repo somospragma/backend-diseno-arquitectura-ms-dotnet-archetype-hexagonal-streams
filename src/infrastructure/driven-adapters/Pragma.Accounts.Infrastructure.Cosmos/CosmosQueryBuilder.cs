@@ -20,7 +20,9 @@ internal static class CosmosQueryBuilder
             parameters["@after"] = query.AfterId;
         }
 
-        if (query.Status is not        if (query.Status is not        if (qstatus = @status");
+        if (query.Status is not null)
+        {
+            clauses.Add("c.status = @status");
             parameters["@status"] = query.Status;
         }
 

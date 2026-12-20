@@ -2,6 +2,7 @@ using Pragma.Accounts.Domain.Model.Accounts.AccountAggregate;
 using Pragma.Accounts.Domain.Model.Exceptions;
 using Pragma.Accounts.Infrastructure.Api.Bian;
 namespace Pragma.Accounts.Tests.Profiles.Bian;
+
 public sealed class BianMapperTests
 {
     [Theory]
@@ -15,12 +16,13 @@ public sealed class BianMapperTests
             CurrentAccountNumber = new AccountIdentification { Name = "Ana Perez" },
             CustomerReference = new ItemInventory { ItemInventoryType = "ana@example.com" },
             AccountType = new Currentaccounttypevalues { Value = bianType },
-            AccountBalance = new Balance { AmountValue = "5", AmountCurrency = "EUR" },
+            AccountCurrency = "EUR",
+            AccountBalance = new Balance { AssetHolding = "5" },
         };
         Assert.Equal(domainType, BianMapper.ToOpenCommand(body).AccountType.Value);
     }
     [Fact]
-    public void OpenCommand_UsesTheAccountCurrencyWhenTheBalanceHasNone()
+    public void OpenCommand_TakesTheCurrencyFromAccountCurrency()
     {
         var body = new InitiateCurrentAccountFacility
         {
@@ -28,7 +30,7 @@ public sealed class BianMapperTests
             CustomerReference = new ItemInventory { ItemInventoryType = "ana@example.com" },
             AccountType = new Currentaccounttypevalues { Value = "SalaryAccount" },
             AccountCurrency = "JPY",
-            AccountBalance = new Balance { AmountValue = "1000" },
+            AccountBalance = new Balance { AssetHolding = "1000" },
         };
         Assert.Equal(1000m, BianMapper.ToOpenCommand(body).Balance.Amount);
     }
@@ -46,7 +48,8 @@ public sealed class BianMapperTests
             CurrentAccountNumber = new AccountIdentification { Name = "Ana Perez" },
             CustomerReference = new ItemInventory { ItemInventoryType = "ana@example.com" },
             AccountType = new Currentaccounttypevalues { Value = type },
-            AccountBalance = new Balance { AmountValue = amount, AmountCurrency = currency },
+            AccountCurrency = currency,
+            AccountBalance = new Balance { AssetHolding = amount },
         };
         var ex = Assert.Throws<BusinessException>(() => BianMapper.ToOpenCommand(body));
         Assert.Equal(ErrorCatalog.ValidationError, ex.Error);
@@ -57,7 +60,8 @@ public sealed class BianMapperTests
         var patch = BianMapper.ToPatch(new UpdateCurrentAccountFacility
         {
             AccountType = new Currentaccounttypevalues { Value = "YouthCurrentAccount" },
-            AccountBalance = new Balance { AmountValue = "7.25", AmountCurrency = "USD" },
+            AccountCurrency = "USD",
+            AccountBalance = new Balance { AssetHolding = "7.25" },
             AccountStatus = new Accountstatustypevalues { Value = "Enabled" },
         });
         Assert.Null(patch.HolderName);

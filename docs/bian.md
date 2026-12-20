@@ -18,7 +18,8 @@ Seguridad, rate limiting, CORS, errores RFC 7807 y correlation id son los mismos
 | `CurrentAccountNumber.Name` | `HolderName` | Requerido en Initiate |
 | `CustomerReference.ItemInventoryType` | `Email` | El esquema oficial solo tiene un texto libre; el ejemplo base exige correo |
 | `AccountType.Currentaccounttypevalues` | `AccountType` | `BusinessCurrentAccount`=BUSINESS, `PersonalCurrentAccount`=PERSONAL, `StandardCurrentAccount`=STANDARD, `StudentCurrentAccount`=STUDENT, `YouthCurrentAccount`=YOUTH, `JointCurrentAccount`=JOINT, `SalaryAccount`=SALARY, `IslamicCurrentAccount`=ISLAMIC, `BasicBankAccount`=BASIC, `PrivateBankingCurrentAccount`=PRIVATE_BANKING. Un tipo del dominio fuera de la lista se informa como `StandardCurrentAccount` |
-| `AccountBalance.AmountValue` / `AmountCurrency` | `Money` | La moneda se valida (ISO 4217, escala) pero el dominio base no la guarda; las respuestas informan `USD` |
+| `AccountBalance.AssetHolding` + `AccountCurrency` | `Money` | El esquema oficial de `Balance` no tiene campo de importe: el ejemplo transporta el importe en `AssetHolding` (decimal con punto) y la moneda en `AccountCurrency`, que se valida (ISO 4217, escala) aunque el dominio base no la guarda; las respuestas informan `USD` |
+| `AccountBalance.CreditDebitIndicator` | (fijo `CRDT`) | El saldo del dominio nunca es negativo |
 | `AccountCurrency` | validacion | Usada si el saldo no trae moneda |
 | `AccountStatus.Accountstatustypevalues` | `AccountStatus` | `Enabled`=ACTIVE, `Disabled`=INACTIVE, `Pending`=BLOCKED. `Deleted` y `Proforma` se rechazan (400) |
 Concurrencia: `Update` y `Control` respetan `If-Match` si viene; si no, leen la version actual (el contrato oficial no tiene cabecera de precondicion).

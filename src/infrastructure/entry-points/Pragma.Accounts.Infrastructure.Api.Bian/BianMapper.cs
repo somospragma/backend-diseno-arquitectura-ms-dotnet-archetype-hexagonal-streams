@@ -56,7 +56,7 @@ internal static class BianMapper
             body.CurrentAccountNumber?.Name?.Trim(),
             body.CustomerReference?.ItemInventoryType?.Trim(),
             body.AccountType?.Value is null ? null : ToDomainType(body.AccountType.Value),
-            body.AccountBalance?.AmountValue is null ? null : ToBalance(body.AccountBalance, body.AccountCurrency).Amount,
+            body.AccountBalance?.AssetHolding is null ? null : ToBalance(body.AccountBalance, body.AccountCurrency).Amount,
             body.AccountStatus?.Value is null ? null : ToDomainStatus(body.AccountStatus.Value).ToWire());
     }
 
@@ -78,8 +78,8 @@ internal static class BianMapper
             AccountCurrency = DefaultCurrency,
             AccountBalance = new Balance
             {
-                AmountValue = account.Balance.Amount.ToString(CultureInfo.InvariantCulture),
-                AmountCurrency = DefaultCurrency,
+                AssetHolding = account.Balance.Amount.ToString(CultureInfo.InvariantCulture),
+                CreditDebitIndicator = "CRDT",
             },
             AccountStatus = new Accountstatustypevalues { Value = ToBianStatus(account.Status) },
         };
@@ -95,12 +95,12 @@ internal static class BianMapper
 
     private static Money ToBalance(Balance? balance, string? accountCurrency)
     {
-        if (!decimal.TryParse(balance?.AmountValue, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var amount))
+        if (!decimal.TryParse(balance?.AssetHolding, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var amount))
         {
-            throw new BusinessException(ErrorCatalog.ValidationError, "AccountBalance.AmountValue must be a decimal number");
+            throw new BusinessException(ErrorCatalog.ValidationError, "AccountBalance.AssetHolding must be a decimal number");
         }
 
-        var currency = CurrencyCode.Parse(balance?.AmountCurrency ?? accountCurrency);
+        var currency = CurrencyCode.Parse(accountCurrency);
         return Money.Of(MonetaryAmount.Of(amount, currency).Amount);
     }
 

@@ -1,5 +1,4 @@
 using System.Text.Json.Serialization;
-                                                                                                                                                                                                                                      ext.Json.Serialization;
 using Pragma.Accounts.Domain.Model.Accounts.AccountAggregate;
 namespace Pragma.Accounts.Infrastructure.Cosmos;
 /// <summary>

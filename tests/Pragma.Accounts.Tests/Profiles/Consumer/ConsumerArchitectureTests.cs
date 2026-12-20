@@ -3,6 +3,7 @@ using Pragma.Accounts.Domain.Ports.Accounts;
 using Pragma.Accounts.Domain.UseCases.Accounts;
 using Pragma.Accounts.Infrastructure.Consumer;
 namespace Pragma.Accounts.Tests.Profiles.Consumer;
+
 public sealed class ConsumerArchitectureTests
 {
     private static readonly System.Reflection.Assembly ConsumerAssembly = typeof(AccountEventMessageProcessor).Assembly;
