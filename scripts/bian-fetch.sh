@@ -25,7 +25,7 @@ sha256_of() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut
 for entry in "${files[@]}"; do
   remote="${entry%%|*}"
   local_path="${entry##*|}"
-  curl -sSfL "https://raw.githubusercontent.com/$REPO/$commit/$remote" -o "$target/$local_path"
+  curl --proto '=https' --tlsv1.2 -sSfL "https://raw.githubusercontent.com/$REPO/$commit/$remote" -o "$target/$local_path"
   {
     echo "  - path: $remote"
     echo "    local: $local_path"
