@@ -40,11 +40,17 @@ jobs:
       - name: AsyncAPI contract validation
         run: npx --yes @asyncapi/cli@6.3.1 validate docs/asyncapi.yaml
       - name: Migration bundle (artifact applied by the release pipeline)
+        # The bundle restores for linux-x64 (self-contained); the lock files do not record that RID, so this
+        # step restores outside locked mode (RestoreLockedMode only applies when CI=true, see Directory.Build.props).
+        env:
+          CI: "false"
         run: |
           dotnet ef migrations bundle \
             --project src/infrastructure/driven-adapters/Pragma.Accounts.Infrastructure.Persistence \
             --startup-project src/application/Pragma.Accounts.Application \
             --self-contained -r linux-x64 --configuration Release --force -o efbundle
+          # The RID-specific restore rewrites the lock files: put them back so later steps stay in locked mode.
+          git checkout -- $(git ls-files '*packages.lock.json')
       - name: Publish migration bundle
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
