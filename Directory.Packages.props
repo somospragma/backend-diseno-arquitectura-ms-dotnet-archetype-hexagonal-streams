@@ -48,7 +48,7 @@
     <PackageVersion Include="coverlet.MTP" Version="10.1.0" />
     <!-- Property-based tests (FsCheck, PBT-09) and BIAN contract tests (YamlDotNet). -->
     <PackageVersion Include="FsCheck.Xunit.v3" Version="3.3.0" />
-    <PackageVersion Include="YamlDotNet" Version="16.3.0" />
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" />
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.15" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.15" />
     <PackageVersion Include="JsonSchema.Net" Version="9.7.0" />
