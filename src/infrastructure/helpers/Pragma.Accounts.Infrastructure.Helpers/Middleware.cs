@@ -6,8 +6,8 @@ using Microsoft.Extensions.Logging;
 namespace Pragma.Accounts.Infrastructure.Helpers;
 
 /// <summary>
-/// Propaga X-Correlation-Id: lo toma del request si es valido o genera uno nuevo,
-/// lo agrega al scope de logs y lo devuelve en la respuesta.
+/// Propagates X-Correlation-Id: takes it from the request when valid or generates a new one,
+/// adds it to the log scope and returns it in the response.
 /// </summary>
 public sealed partial class CorrelationIdMiddleware(RequestDelegate next, ILogger<CorrelationIdMiddleware> logger)
 {
@@ -18,9 +18,9 @@ public sealed partial class CorrelationIdMiddleware(RequestDelegate next, ILogge
     {
         ArgumentNullException.ThrowIfNull(context);
         var incoming = context.Request.Headers[HeaderName].ToString();
-        // Solo se acepta un formato acotado: evita inyeccion en logs y cabeceras.
-        var correlationId = SafeId().IsMatch(incoming) ? incoming : Guid.NewGuid().ToString();
 
+        // Only a bounded format is accepted: prevents log and header injection.
+        var correlationId = SafeId().IsMatch(incoming) ? incoming : Guid.NewGuid().ToString();
         context.Items[ItemKey] = correlationId;
         context.Response.OnStarting(() =>
         {
@@ -38,19 +38,30 @@ public sealed partial class CorrelationIdMiddleware(RequestDelegate next, ILogge
     private static partial Regex SafeId();
 }
 
-/// <summary>Cabeceras de seguridad para APIs (OWASP Secure Headers).</summary>
+/// <summary>Security headers for APIs (OWASP Secure Headers Project), including HSTS.</summary>
 public sealed class SecurityHeadersMiddleware(RequestDelegate next)
 {
+    public const string StrictTransportSecurity = "max-age=31536000; includeSubDomains";
+    public const string ApiContentSecurityPolicy = "default-src 'none'; frame-ancestors 'none'";
+
+    /// <summary>The Swagger UI needs its own scripts and styles; everything else stays locked down.</summary>
+    public const string SwaggerContentSecurityPolicy =
+        "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'";
+
     public Task InvokeAsync(HttpContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        var swaggerUi = context.Request.Path.StartsWithSegments("/swagger", StringComparison.OrdinalIgnoreCase);
         context.Response.OnStarting(() =>
         {
             var headers = context.Response.Headers;
+
+            // TLS is terminated by the platform in front of the container, so HSTS is emitted unconditionally.
+            headers["Strict-Transport-Security"] = StrictTransportSecurity;
             headers["X-Content-Type-Options"] = "nosniff";
             headers["X-Frame-Options"] = "DENY";
             headers["Referrer-Policy"] = "no-referrer";
-            headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'";
+            headers["Content-Security-Policy"] = swaggerUi ? SwaggerContentSecurityPolicy : ApiContentSecurityPolicy;
             headers["Cache-Control"] = "no-store";
             return Task.CompletedTask;
         });
@@ -60,6 +71,9 @@ public sealed class SecurityHeadersMiddleware(RequestDelegate next)
 
 public static class HelpersApplicationBuilderExtensions
 {
-    public static IApplicationBuilder UsePragmaHelpers(this IApplicationBuilder app) =>
-        app.UseMiddleware<CorrelationIdMiddleware>().UseMiddleware<SecurityHeadersMiddleware>();
+    public static IApplicationBuilder UsePragmaHelpers(this IApplicationBuilder app)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+        return app.UseMiddleware<CorrelationIdMiddleware>().UseMiddleware<SecurityHeadersMiddleware>();
+    }
 }

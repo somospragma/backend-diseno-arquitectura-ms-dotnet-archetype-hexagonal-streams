@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Optional worker (profile: consumer): consumes account events from Azure Service Bus. Activated with Consumer:Enabled=true; deleting the project removes it (see docs/profiles.md). -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\domain\Pragma.Accounts.Domain.UseCases\Pragma.Accounts.Domain.UseCases.csproj" />
+    <ProjectReference Include="..\..\helpers\Pragma.Accounts.Infrastructure.Helpers\Pragma.Accounts.Infrastructure.Helpers.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Azure.Identity" />
+    <PackageReference Include="Azure.Messaging.ServiceBus" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
+    <PackageReference Include="Microsoft.Extensions.Options.DataAnnotations" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Pragma.Accounts.Tests" />
+    <InternalsVisibleTo Include="DynamicProxyGenAssembly2" />
+  </ItemGroup>
+</Project>

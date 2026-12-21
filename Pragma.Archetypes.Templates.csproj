@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Packs the dotnet new template (.template.config). It is not part of Pragma.Accounts.slnx: build it with `dotnet pack Pragma.Archetypes.Templates.csproj`. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <PackageType>Template</PackageType>
+    <PackageId>Pragma.Archetypes.DotnetStreams.Template</PackageId>
+    <Title>Pragma .NET API archetype (streams)</Title>
+    <Version>1.0.0</Version>
+    <Authors>Pragma</Authors>
+    <Description>dotnet new template: hexagonal .NET API with streaming and optional BIAN, ISO 20022, consumer and Cosmos DB profiles.</Description>
+    <IncludeContentInPack>true</IncludeContentInPack>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <ContentTargetFolders>content</ContentTargetFolders>
+    <NoWarn>$(NoWarn);NU5128;NU5110;NU5111</NoWarn>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <RestorePackagesWithLockFile>false</RestorePackagesWithLockFile>
+    <RestoreLockedMode>false</RestoreLockedMode>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="**/*" Exclude="**/bin/**;**/obj/**;**/TestResults/**;**/StrykerOutput/**;.git/**;Pragma.Archetypes.Templates.csproj;REPORTE-DDD.md" />
+    <Compile Remove="**/*" />
+  </ItemGroup>
+</Project>

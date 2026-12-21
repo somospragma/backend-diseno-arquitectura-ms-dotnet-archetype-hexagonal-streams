@@ -1,42 +1,34 @@
-using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Pragma.Accounts.Application;
 using Pragma.Accounts.Infrastructure.Api;
-using Pragma.Accounts.Infrastructure.Helpers;
+//#if (bian)
+using Pragma.Accounts.Infrastructure.Api.Bian; // profile:bian
+//#endif
 using Pragma.Accounts.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
-
+builder.Configuration.AddAccountsKeyVault(builder.Configuration);
 builder.WebHost.ConfigureKestrel(kestrel =>
 {
     kestrel.AddServerHeader = false;
     kestrel.Limits.MaxRequestBodySize = ApiServiceCollectionExtensions.MaxRequestBodyBytes;
 });
-
 builder.Services
-    .AddAccountsApi()
+    .AddAccountsApi(builder.Configuration)
     .AddAccountsUseCases()
     .AddAccountsAdapters(builder.Configuration)
     .AddAccountsObservability(builder.Configuration);
-builder.Services.AddOpenApi();
 
 var app = builder.Build();
-
-if (builder.Configuration.GetValue<bool>("Persistence:AutoCreateSchema"))
+if (builder.Configuration.GetValue<bool>("Persistence:AutoMigrate"))
 {
-    // Solo desarrollo local; en ambientes reales el esquema va por migraciones.
-    await app.Services.EnsurePersistenceSchemaAsync();
+    // Local development only; real environments run the migration bundle (see docs/runbooks/migrations.md).
+    await app.Services.ApplyPersistenceMigrationsAsync().ConfigureAwait(false);
 }
 
-app.UsePragmaHelpers();
-app.UseAccountsApiErrors();
-
-if (app.Environment.IsDevelopment())
-{
-    app.MapOpenApi();
-}
-
-app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
-app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") });
+app.UseAccountsApiPipeline();
+app.MapAccountsPlatformEndpoints();
 app.MapAccountEndpoints();
-
-await app.RunAsync();
+//#if (bian)
+app.MapBianCurrentAccountEndpoints(); // profile:bian
+//#endif
+await app.RunAsync().ConfigureAwait(false);

@@ -1,9 +1,13 @@
 using System.Collections.Concurrent;
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 using Microsoft.Extensions.DependencyInjection;
-using Pragma.Accounts.Domain.Model;
-using Pragma.Accounts.Domain.Ports;
+using Pragma.Accounts.Domain.Model.Accounts;
+using Pragma.Accounts.Domain.Model.Accounts.AccountAggregate;
+using Pragma.Accounts.Domain.Model.Accounts.AccountAggregate.Events;
+using Pragma.Accounts.Domain.Ports.Accounts;
+using Pragma.Accounts.Infrastructure.Helpers;
 
 namespace Pragma.Accounts.Infrastructure.EventStream;
 
@@ -12,28 +16,29 @@ public sealed class EventStreamOptions
     public const string Section = "EventStream";
 
     /// <summary>
-    /// Buffer por suscriptor. Si un consumidor lento lo llena se descartan los eventos
-    /// mas antiguos (DropOldest): un cliente lento nunca frena al publicador ni a otros clientes.
+    /// Buffer per subscriber. When a slow consumer fills it the oldest events are dropped (DropOldest):
+    /// a slow client never slows the publisher or other clients. Drops are counted in <c>accounts.stream.dropped</c>.
     /// </summary>
+    [Range(1, 100_000)]
     public int SubscriberBufferSize { get; set; } = 256;
 }
 
 /// <summary>
-/// Fan-out en proceso de eventos de dominio: cada suscriptor recibe su propio
-/// Channel acotado. Publicar nunca bloquea.
+/// In-process fan-out of domain events: every subscriber gets its own bounded Channel.
+/// Broadcasting never blocks. Events reach live subscribers after the database transaction committed.
 /// </summary>
-internal sealed class ChannelAccountEventHub(EventStreamOptions options) : IAccountEventStream, IEventPublisher
+internal sealed class ChannelAccountEventHub(EventStreamOptions options, AccountsMetrics metrics) : IAccountEventStream, IEventBroadcaster
 {
     private readonly ConcurrentDictionary<Guid, Channel<AccountEvent>> _subscribers = new();
 
     public int SubscriberCount => _subscribers.Count;
 
-    public Task PublishAsync(AccountEvent accountEvent, CancellationToken cancellationToken)
+    public Task BroadcastAsync(AccountEvent accountEvent, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(accountEvent);
         foreach (var subscriber in _subscribers.Values)
         {
-            // Con DropOldest el TryWrite siempre acepta; solo falla si el canal ya se cerro.
+            // With DropOldest TryWrite always accepts; it only fails when the channel is already closed.
             subscriber.Writer.TryWrite(accountEvent);
         }
 
@@ -42,14 +47,17 @@ internal sealed class ChannelAccountEventHub(EventStreamOptions options) : IAcco
 
     public async IAsyncEnumerable<AccountEvent> SubscribeAsync([EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var channel = Channel.CreateBounded<AccountEvent>(new BoundedChannelOptions(options.SubscriberBufferSize)
-        {
-            FullMode = BoundedChannelFullMode.DropOldest,
-            SingleReader = true,
-            SingleWriter = false,
-        });
+        var channel = Channel.CreateBounded<AccountEvent>(
+            new BoundedChannelOptions(options.SubscriberBufferSize)
+            {
+                FullMode = BoundedChannelFullMode.DropOldest,
+                SingleReader = true,
+                SingleWriter = false,
+            },
+            _ => metrics.StreamEventDropped());
         var id = Guid.NewGuid();
         _subscribers[id] = channel;
+        metrics.StreamSubscriberAdded();
         try
         {
             await foreach (var accountEvent in channel.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
@@ -61,24 +69,25 @@ internal sealed class ChannelAccountEventHub(EventStreamOptions options) : IAcco
         {
             _subscribers.TryRemove(id, out _);
             channel.Writer.TryComplete();
+            metrics.StreamSubscriberRemoved();
         }
     }
 }
 
 public static class EventStreamServiceCollectionExtensions
 {
-    /// <summary>Clave del publicador en proceso dentro del fan-out de eventos.</summary>
-    public const string PublisherKey = "event-stream";
-
-    /// <summary>Registra el hub como IAccountEventStream y como IEventPublisher con clave <see cref="PublisherKey"/>.</summary>
-    public static IServiceCollection AddChannelEventStream(this IServiceCollection services, EventStreamOptions options)
+    /// <summary>Registers the hub as <see cref="IAccountEventStream"/> and as <see cref="IEventBroadcaster"/>.</summary>
+    public static IServiceCollection AddChannelEventStream(this IServiceCollection services)
     {
-        ArgumentNullException.ThrowIfNull(options);
-        ArgumentOutOfRangeException.ThrowIfLessThan(options.SubscriberBufferSize, 1);
-        services.AddSingleton(options);
+        ArgumentNullException.ThrowIfNull(services);
+        services.AddOptions<EventStreamOptions>()
+            .BindConfiguration(EventStreamOptions.Section)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services.AddSingleton(provider => provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<EventStreamOptions>>().Value);
         services.AddSingleton<ChannelAccountEventHub>();
         services.AddSingleton<IAccountEventStream>(sp => sp.GetRequiredService<ChannelAccountEventHub>());
-        services.AddKeyedSingleton<IEventPublisher>(PublisherKey, (sp, _) => sp.GetRequiredService<ChannelAccountEventHub>());
+        services.AddSingleton<IEventBroadcaster>(sp => sp.GetRequiredService<ChannelAccountEventHub>());
         return services;
     }
 }

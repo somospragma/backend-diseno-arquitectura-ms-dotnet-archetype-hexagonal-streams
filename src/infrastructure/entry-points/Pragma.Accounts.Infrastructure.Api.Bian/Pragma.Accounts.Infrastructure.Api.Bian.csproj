@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Optional BIAN v14 profile (Current Account service domain): exposes only the four operations of the CurrentAccountFacility control record. Deleting it removes the profile (see docs/profiles.md). -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\domain\Pragma.Accounts.Domain.UseCases\Pragma.Accounts.Domain.UseCases.csproj" />
+    <ProjectReference Include="..\Pragma.Accounts.Infrastructure.Api\Pragma.Accounts.Infrastructure.Api.csproj" />
+    <ProjectReference Include="..\..\helpers\Pragma.Accounts.Infrastructure.Helpers\Pragma.Accounts.Infrastructure.Helpers.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Pragma.Accounts.Tests" />
+  </ItemGroup>
+</Project>

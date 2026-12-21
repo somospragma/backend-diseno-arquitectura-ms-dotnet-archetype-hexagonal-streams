@@ -1,0 +1,5 @@
+# Thresholds of the code metrics analyzers (CA1502 / CA1506), enforced as errors by .editorconfig.
+# Maximum cyclomatic complexity per member (CA1502). The default threshold is 25.
+CA1502: 15
+# Maximum class coupling per type (CA1506): the analyzer default. Endpoint and composition classes legitimately touch many framework types.
+CA1506(Type): 95

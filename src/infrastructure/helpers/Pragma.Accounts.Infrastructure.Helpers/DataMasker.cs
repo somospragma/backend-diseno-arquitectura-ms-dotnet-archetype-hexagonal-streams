@@ -1,9 +1,9 @@
 namespace Pragma.Accounts.Infrastructure.Helpers;
 
-/// <summary>Enmascaramiento de datos sensibles para logs y respuestas.</summary>
+/// <summary>Masking of sensitive data for logs and responses.</summary>
 public static class DataMasker
 {
-    /// <summary>j***@dominio.com: conserva la primera letra y el dominio.</summary>
+    /// <summary>Keeps the first letter and the domain: j***@domain.com.</summary>
     public static string MaskEmail(string? email)
     {
         if (string.IsNullOrWhiteSpace(email))
@@ -15,7 +15,7 @@ public static class DataMasker
         return at <= 0 ? Full(email) : string.Concat(email.AsSpan(0, 1), "***", email.AsSpan(at));
     }
 
-    /// <summary>****1234: conserva los ultimos cuatro caracteres.</summary>
+    /// <summary>Keeps the last four characters: ****1234.</summary>
     public static string MaskLastFour(string? value)
     {
         if (string.IsNullOrEmpty(value))
