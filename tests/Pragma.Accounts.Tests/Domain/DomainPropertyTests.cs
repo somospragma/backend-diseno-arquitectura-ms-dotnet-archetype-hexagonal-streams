@@ -64,7 +64,7 @@ public sealed class DomainPropertyTests
     }
     /// <summary>Round trip of the aggregate: restore(snapshot(open(x))) keeps every attribute and records no events (PBT-02).</summary>
     [Property]
-    public void Account_RestoreOfASnapshotOfAnOpenedAccount_RebuildsTheSameState(int holderSeed, int moneySeed, int statusSeed, int versionSeed)
+    public void Account_RestoreOfASnapshotOfAnOpenedAccount_RebuildsTheSameState(int holderSeed, int moneySeed, int statusSeed)
     {
         var holder = DomainGenerators.ValidHolderName(holderSeed);
         var money = DomainGenerators.ValidMoney(moneySeed);
@@ -77,7 +77,6 @@ public sealed class DomainPropertyTests
             "owner-1",
             TestData.Now);
         var status = (AccountStatus)(Math.Abs(statusSeed % 3));
-        var version = Math.Abs(versionSeed % 1000);
         var restored = Account.Restore(
             opened.Id,
             opened.HolderName,
@@ -87,13 +86,11 @@ public sealed class DomainPropertyTests
             status,
             opened.OwnerId,
             opened.CreatedAt,
-            opened.DeletedAt,
-            version);
+            opened.DeletedAt);
         Assert.Equal(opened.Id, restored.Id);
         Assert.Equal(holder, restored.HolderName);
         Assert.Equal(money, restored.Balance);
         Assert.Equal(status, restored.Status);
-        Assert.Equal(version, restored.Version);
         Assert.Empty(restored.DomainEvents);
         Assert.Single(opened.DomainEvents);
     }

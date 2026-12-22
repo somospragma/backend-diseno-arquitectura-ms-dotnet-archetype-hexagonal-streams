@@ -45,9 +45,11 @@ internal sealed record CachedAccount(
     string Status,
     string OwnerId,
     DateTimeOffset CreatedAt,
-    long Version)
+    string Revision)
 {
-    public static CachedAccount From(Account account) => new(
+    public static CachedAccount From(Versioned<Account> versioned) => From(versioned.Value, versioned.Revision);
+
+    private static CachedAccount From(Account account, Revision revision) => new(
         account.Id.Value,
         account.HolderName.Value,
         account.Email.Value,
@@ -56,9 +58,12 @@ internal sealed record CachedAccount(
         account.Status.ToWire(),
         account.OwnerId,
         account.CreatedAt,
-        account.Version);
+        revision.Value);
 
-    public Account ToDomain() => Account.Restore(
+    /// <summary>Throws for an entry without revision (written by an older release): the gateway treats it as a miss.</summary>
+    public Versioned<Account> ToDomain() => new(ToAccount(), new Pragma.Accounts.Domain.Ports.Accounts.Revision(Revision));
+
+    private Account ToAccount() => Account.Restore(
         AccountId.Parse(Id),
         Pragma.Accounts.Domain.Model.Accounts.AccountAggregate.HolderName.Parse(HolderName),
         Pragma.Accounts.Domain.Model.Accounts.AccountAggregate.Email.Parse(Email),
@@ -67,8 +72,7 @@ internal sealed record CachedAccount(
         AccountStatusNames.TryParse(Status, out var status) ? status : throw new JsonException("Invalid cached status"),
         OwnerId,
         CreatedAt,
-        null,
-        Version);
+        null);
 }
 
 /// <summary>
@@ -82,7 +86,7 @@ internal sealed partial class DistributedAccountCache(
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    public async Task<Account?> GetAsync(AccountId id, CancellationToken cancellationToken)
+    public async Task<Versioned<Account>?> GetAsync(AccountId id, CancellationToken cancellationToken)
     {
         try
         {
@@ -96,14 +100,14 @@ internal sealed partial class DistributedAccountCache(
         }
     }
 
-    public async Task SetAsync(Account account, CancellationToken cancellationToken)
+    public async Task SetAsync(Versioned<Account> account, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(account);
         try
         {
             var bytes = JsonSerializer.SerializeToUtf8Bytes(CachedAccount.From(account), Json);
             var entry = new DistributedCacheEntryOptions { AbsoluteExpirationRelativeToNow = options.Value.Ttl };
-            await cache.SetAsync(Key(account.Id.Value), bytes, entry, cancellationToken).ConfigureAwait(false);
+            await cache.SetAsync(Key(account.Value.Id.Value), bytes, entry, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

@@ -46,14 +46,14 @@ public sealed class RedisIntegrationTests(RedisFixture redis) : IClassFixture<Re
     {
         var cache = _provider.GetRequiredService<ICacheGateway>();
         var id = AccountId.Parse("redis-1");
-        await cache.SetAsync(TestData.Account("redis-1", version: 3), _ct);
+        await cache.SetAsync(TestData.Stored("redis-1", revision: "3"), _ct);
 
         var cached = await cache.GetAsync(id, _ct);
         await cache.EvictAsync(id, _ct);
 
-        Assert.Equal("redis-1", cached!.Id.Value);
-        Assert.Equal(3, cached.Version);
-        Assert.Equal("owner-1", cached.OwnerId);
+        Assert.Equal("redis-1", cached!.Value.Id.Value);
+        Assert.Equal("3", cached.Revision.Value);
+        Assert.Equal("owner-1", cached.Value.OwnerId);
         Assert.Null(await cache.GetAsync(id, _ct));
     }
 
@@ -61,7 +61,7 @@ public sealed class RedisIntegrationTests(RedisFixture redis) : IClassFixture<Re
     public async Task Entries_ExpireAfterTheConfiguredTtl()
     {
         var cache = _provider.GetRequiredService<ICacheGateway>();
-        await cache.SetAsync(TestData.Account("redis-ttl"), _ct);
+        await cache.SetAsync(TestData.Stored("redis-ttl"), _ct);
 
         await Task.Delay(TimeSpan.FromSeconds(3), _ct);
 

@@ -25,8 +25,8 @@ public sealed class CosmosTests
     [Fact]
     public async Task Save_NewAccount_CreatesTheDocumentWithVersionOne()
     {
-        var saved = await Repository().SaveAsync(NewAccount(), _ct);
-        Assert.Equal(1, saved.Version);
+        var saved = await Repository().AddAsync(NewAccount(), _ct);
+        Assert.Equal("1", saved.Revision.Value);
         Assert.Equal("ACTIVE", _store.Documents["acc-1"].Status);
         Assert.Equal("owner-1", _store.Documents["acc-1"].OwnerId);
     }
@@ -34,10 +34,10 @@ public sealed class CosmosTests
     public async Task Save_ExistingAccount_IncrementsTheVersionAndReplacesWithTheEtag()
     {
         var repository = Repository();
-        var first = await repository.SaveAsync(NewAccount(), _ct);
-        first.Replace(first.HolderName, first.Email, first.AccountType, Money.Of(99m), AccountStatus.Blocked, TestData.Now);
-        var second = await repository.SaveAsync(first, _ct);
-        Assert.Equal(2, second.Version);
+        var first = await repository.AddAsync(NewAccount(), _ct);
+        first.Value.Replace(first.Value.HolderName, first.Value.Email, first.Value.AccountType, Money.Of(99m), AccountStatus.Blocked, TestData.Now);
+        var second = await repository.UpdateAsync(first.Value, first.Revision, _ct);
+        Assert.Equal("2", second.Revision.Value);
         Assert.Equal(99m, _store.Documents["acc-1"].Balance);
         Assert.Equal(1, _store.Replaces);
     }
@@ -45,34 +45,34 @@ public sealed class CosmosTests
     public async Task Save_WithAStaleVersion_IsAConcurrencyConflict()
     {
         var repository = Repository();
-        var first = await repository.SaveAsync(NewAccount(), _ct);
-        await repository.SaveAsync(first, _ct);
-        await Assert.ThrowsAsync<ConcurrencyConflictException>(() => repository.SaveAsync(first, _ct));
+        var first = await repository.AddAsync(NewAccount(), _ct);
+        await repository.UpdateAsync(first.Value, first.Revision, _ct);
+        await Assert.ThrowsAsync<ConcurrencyConflictException>(() => repository.UpdateAsync(first.Value, first.Revision, _ct));
     }
     [Fact]
     public async Task Save_WhenTheEtagChangesBetweenReadAndReplace_IsAConcurrencyConflict()
     {
         var repository = Repository();
-        var first = await repository.SaveAsync(NewAccount(), _ct);
+        var first = await repository.AddAsync(NewAccount(), _ct);
         _store.BeforeReplace = () => _store.Documents["acc-1"].ETag = "changed-by-someone-else";
-        await Assert.ThrowsAsync<ConcurrencyConflictException>(() => repository.SaveAsync(first, _ct));
+        await Assert.ThrowsAsync<ConcurrencyConflictException>(() => repository.UpdateAsync(first.Value, first.Revision, _ct));
     }
     [Fact]
     public async Task Save_WhenAnotherInstanceCreatedTheSameId_IsAnAlreadyExistsError()
     {
         _store.ConflictOnCreate = true;
-        var ex = await Assert.ThrowsAsync<BusinessException>(() => Repository().SaveAsync(NewAccount(), _ct));
+        var ex = await Assert.ThrowsAsync<BusinessException>(() => Repository().AddAsync(NewAccount(), _ct));
         Assert.Equal(ErrorCatalog.AccountAlreadyExists, ex.Error);
     }
     [Fact]
     public async Task FindById_HidesDeletedAndMissingAccounts()
     {
         var repository = Repository();
-        var saved = await repository.SaveAsync(NewAccount(), _ct);
+        var saved = await repository.AddAsync(NewAccount(), _ct);
         Assert.NotNull(await repository.FindByIdAsync(AccountId.Parse("acc-1"), _ct));
         Assert.True(await repository.ExistsByIdAsync(AccountId.Parse("acc-1"), _ct));
-        saved.Delete(TestData.Now);
-        await repository.SaveAsync(saved, _ct);
+        saved.Value.Delete(TestData.Now);
+        await repository.UpdateAsync(saved.Value, saved.Revision, _ct);
         Assert.Null(await repository.FindByIdAsync(AccountId.Parse("acc-1"), _ct));
         Assert.False(await repository.ExistsByIdAsync(AccountId.Parse("acc-1"), _ct));
         Assert.Null(await repository.FindByIdAsync(AccountId.Parse("other"), _ct));
@@ -83,7 +83,7 @@ public sealed class CosmosTests
         var repository = Repository();
         foreach (var id in new[] { "a-3", "a-1", "a-2", "b-1" })
         {
-            await repository.SaveAsync(NewAccount(id, id.StartsWith('a') ? "owner-1" : "owner-2"), _ct);
+            await repository.AddAsync(NewAccount(id, id.StartsWith('a') ? "owner-1" : "owner-2"), _ct);
         }
         var page = await repository.StreamAllAsync(new AccountPageRequest("owner-1", AccountId.Parse("a-1"), 10), _ct).ToListAsync(_ct);
         Assert.Equal(["a-2", "a-3"], page.Select(a => a.Id.Value));
@@ -96,8 +96,8 @@ public sealed class CosmosTests
         var repository = Repository();
         var blocked = NewAccount("s-1");
         blocked.Replace(HolderName.Parse("Luis Gomez"), blocked.Email, AccountType.Parse("CHECKING"), blocked.Balance, AccountStatus.Blocked, TestData.Now);
-        await repository.SaveAsync(blocked, _ct);
-        await repository.SaveAsync(NewAccount("s-2"), _ct);
+        await repository.AddAsync(blocked, _ct);
+        await repository.AddAsync(NewAccount("s-2"), _ct);
         var page = new AccountPageRequest(null, null, 10);
         Assert.Equal(["s-1"], (await repository.SearchAsync(new AccountSearchCriteria(AccountStatus.Blocked), page, _ct).ToListAsync(_ct)).Select(a => a.Id.Value));
         Assert.Equal(["s-1"], (await repository.SearchAsync(new AccountSearchCriteria(AccountType: "CHECKING"), page, _ct).ToListAsync(_ct)).Select(a => a.Id.Value));
@@ -109,7 +109,7 @@ public sealed class CosmosTests
     public async Task Repository_ValidatesArguments()
     {
         var repository = Repository();
-        await Assert.ThrowsAsync<ArgumentNullException>(() => repository.SaveAsync(null!, _ct));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => repository.AddAsync(null!, _ct));
         Assert.Throws<ArgumentNullException>(() => repository.StreamAllAsync(null!, _ct));
         Assert.Throws<ArgumentNullException>(() => repository.SearchAsync(null!, new AccountPageRequest(null, null, 1), _ct));
         Assert.Throws<ArgumentNullException>(() => repository.SearchAsync(new AccountSearchCriteria(), null!, _ct));

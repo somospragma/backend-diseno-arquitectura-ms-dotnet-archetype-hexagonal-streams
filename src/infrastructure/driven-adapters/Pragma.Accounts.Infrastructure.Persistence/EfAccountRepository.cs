@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -18,31 +19,16 @@ namespace Pragma.Accounts.Infrastructure.Persistence;
 /// </summary>
 internal sealed class EfAccountRepository(AccountsDbContext db) : IAccountRepository
 {
-    public async Task<Account> SaveAsync(Account account, CancellationToken cancellationToken)
+    public async Task<Versioned<Account>> AddAsync(Account account, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(account);
         try
         {
-            // IgnoreQueryFilters: the aggregate may be the one being soft-deleted right now.
-            var entity = await db.Accounts.IgnoreQueryFilters()
-                .FirstOrDefaultAsync(a => a.Id == account.Id.Value, cancellationToken).ConfigureAwait(false);
-            if (entity is null)
-            {
-                entity = new AccountEntity { Id = account.Id.Value, Version = 1 };
-                db.Accounts.Add(entity);
-            }
-            else if (entity.Version != account.Version)
-            {
-                throw new ConcurrencyConflictException(account.Id.Value);
-            }
-            else
-            {
-                entity.Version = account.Version + 1;
-            }
-
+            var entity = new AccountEntity { Id = account.Id.Value, Version = 1 };
             AccountMapper.CopyTo(account, entity);
+            db.Accounts.Add(entity);
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-            return AccountMapper.ToDomain(entity);
+            return AccountMapper.ToVersioned(entity);
         }
         catch (Exception ex) when (PersistenceErrors.IsStoreFailure(ex))
         {
@@ -50,13 +36,37 @@ internal sealed class EfAccountRepository(AccountsDbContext db) : IAccountReposi
         }
     }
 
-    public async Task<Account?> FindByIdAsync(AccountId id, CancellationToken cancellationToken)
+    public async Task<Versioned<Account>> UpdateAsync(Account account, Revision expected, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        try
+        {
+            // IgnoreQueryFilters: the aggregate may be the one being soft-deleted right now.
+            var entity = await db.Accounts.IgnoreQueryFilters()
+                .FirstOrDefaultAsync(a => a.Id == account.Id.Value, cancellationToken).ConfigureAwait(false);
+            if (entity is null || AccountMapper.ToRevision(entity.Version) != expected)
+            {
+                throw new ConcurrencyConflictException(account.Id.Value);
+            }
+
+            entity.Version++;
+            AccountMapper.CopyTo(account, entity);
+            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            return AccountMapper.ToVersioned(entity);
+        }
+        catch (Exception ex) when (PersistenceErrors.IsStoreFailure(ex))
+        {
+            throw PersistenceErrors.Translate(ex, account.Id.Value);
+        }
+    }
+
+    public async Task<Versioned<Account>?> FindByIdAsync(AccountId id, CancellationToken cancellationToken)
     {
         try
         {
             var entity = await db.Accounts.AsNoTracking()
                 .FirstOrDefaultAsync(a => a.Id == id.Value, cancellationToken).ConfigureAwait(false);
-            return entity is null ? null : AccountMapper.ToDomain(entity);
+            return entity is null ? null : AccountMapper.ToVersioned(entity);
         }
         catch (Exception ex) when (PersistenceErrors.IsStoreFailure(ex))
         {
@@ -176,10 +186,14 @@ internal static class AccountMapper
         AccountStatusNames.TryParse(entity.Status, out var status) ? status : throw new InvalidOperationException($"Stored status '{entity.Status}' is not valid"),
         entity.OwnerId,
         entity.CreatedAt,
-        entity.DeletedAt,
-        entity.Version);
+        entity.DeletedAt);
 
-    /// <summary>Copies the aggregate state into the entity. The version is managed by the gateway.</summary>
+    public static Versioned<Account> ToVersioned(AccountEntity entity) => new(ToDomain(entity), ToRevision(entity.Version));
+
+    /// <summary>The numeric version is a detail of this adapter: outside it only the opaque revision exists.</summary>
+    public static Revision ToRevision(long version) => new(version.ToString(CultureInfo.InvariantCulture));
+
+    /// <summary>Copies the aggregate state into the entity. The version is managed by the repository.</summary>
     public static void CopyTo(Account account, AccountEntity entity)
     {
         entity.HolderName = account.HolderName.Value;

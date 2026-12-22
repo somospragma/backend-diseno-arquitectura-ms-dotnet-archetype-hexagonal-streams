@@ -3,6 +3,7 @@ using Pragma.Accounts.Domain.Model.Accounts;
 using Pragma.Accounts.Domain.Model.Accounts.AccountAggregate;
 using Pragma.Accounts.Domain.Model.Accounts.AccountAggregate.Events;
 using Pragma.Accounts.Domain.Model.Exceptions;
+using Pragma.Accounts.Domain.Ports.Accounts;
 using Pragma.Accounts.Infrastructure.Persistence;
 using Pragma.Accounts.Tests.Support;
 
@@ -44,39 +45,40 @@ public sealed class EfAccountRepositoryTests : IAsyncLifetime
     [Fact]
     public async Task Save_New_InsertsWithVersionOne_AndFinds()
     {
-        var saved = await _gateway.SaveAsync(Open("acc-1"), _ct);
+        var saved = await _gateway.AddAsync(Open("acc-1"), _ct);
 
         var found = await _gateway.FindByIdAsync(AccountId.Parse("acc-1"), _ct);
 
-        Assert.Equal(1, saved.Version);
+        Assert.Equal("1", saved.Revision.Value);
         Assert.NotNull(found);
-        Assert.Equal("ana.perez@example.com", found.Email.Value);
-        Assert.Equal(100m, found.Balance.Amount);
-        Assert.Equal("owner-1", found.OwnerId);
+        Assert.Equal("ana.perez@example.com", found.Value.Email.Value);
+        Assert.Equal(100m, found.Value.Balance.Amount);
+        Assert.Equal("owner-1", found.Value.OwnerId);
         Assert.True(await _gateway.ExistsByIdAsync(AccountId.Parse("acc-1"), _ct));
     }
 
     [Fact]
     public async Task Save_Existing_UpdatesAndIncrementsVersion()
     {
-        var first = await _gateway.SaveAsync(Open("acc-1"), _ct);
-        first.Replace(HolderName.Parse("Otro Nombre"), first.Email, first.AccountType, first.Balance, first.Status, TestData.Now);
+        var first = await _gateway.AddAsync(Open("acc-1"), _ct);
+        var account = first.Value;
+        account.Replace(HolderName.Parse("Otro Nombre"), account.Email, account.AccountType, account.Balance, account.Status, TestData.Now);
 
-        var second = await _gateway.SaveAsync(first, _ct);
+        var second = await _gateway.UpdateAsync(account, first.Revision, _ct);
 
-        Assert.Equal(2, second.Version);
-        Assert.Equal("Otro Nombre", (await _gateway.FindByIdAsync(AccountId.Parse("acc-1"), _ct))!.HolderName.Value);
+        Assert.Equal("2", second.Revision.Value);
+        Assert.Equal("Otro Nombre", (await _gateway.FindByIdAsync(AccountId.Parse("acc-1"), _ct))!.Value.HolderName.Value);
         Assert.Single(await ListAsync(new AccountPageRequest(null, null, 10)));
     }
 
     [Fact]
     public async Task Save_WithStaleVersion_ThrowsConcurrencyConflict()
     {
-        var stored = await _gateway.SaveAsync(Open("acc-1"), _ct);
-        await _gateway.SaveAsync(stored, _ct);
+        var stored = await _gateway.AddAsync(Open("acc-1"), _ct);
+        await _gateway.UpdateAsync(stored.Value, stored.Revision, _ct);
 
-        // 'stored' still carries version 1 while the row is already at version 2.
-        var ex = await Assert.ThrowsAsync<ConcurrencyConflictException>(() => _gateway.SaveAsync(stored, _ct));
+        // 'stored' still carries revision 1 while the row is already at revision 2.
+        var ex = await Assert.ThrowsAsync<ConcurrencyConflictException>(() => _gateway.UpdateAsync(stored.Value, stored.Revision, _ct));
 
         Assert.Equal(ErrorCatalog.PreconditionFailed, ex.Error);
     }
@@ -84,15 +86,15 @@ public sealed class EfAccountRepositoryTests : IAsyncLifetime
     [Fact]
     public async Task Save_ConcurrentWriters_OnlyOneWins()
     {
-        await _gateway.SaveAsync(Open("acc-1"), _ct);
+        await _gateway.AddAsync(Open("acc-1"), _ct);
         await using var other = _db.NewContext();
         var otherGateway = new EfAccountRepository(other);
         var mine = (await _gateway.FindByIdAsync(AccountId.Parse("acc-1"), _ct))!;
         var theirs = (await otherGateway.FindByIdAsync(AccountId.Parse("acc-1"), _ct))!;
 
-        await _gateway.SaveAsync(mine, _ct);
+        await _gateway.UpdateAsync(mine.Value, mine.Revision, _ct);
 
-        await Assert.ThrowsAsync<ConcurrencyConflictException>(() => otherGateway.SaveAsync(theirs, _ct));
+        await Assert.ThrowsAsync<ConcurrencyConflictException>(() => otherGateway.UpdateAsync(theirs.Value, theirs.Revision, _ct));
     }
 
     [Fact]
@@ -104,7 +106,7 @@ public sealed class EfAccountRepositoryTests : IAsyncLifetime
     {
         foreach (var id in new[] { "c", "a", "b", "d" })
         {
-            await _gateway.SaveAsync(Open(id), _ct);
+            await _gateway.AddAsync(Open(id), _ct);
         }
 
         var firstPage = await ListAsync(new AccountPageRequest(null, null, 2));
@@ -118,8 +120,8 @@ public sealed class EfAccountRepositoryTests : IAsyncLifetime
     [Fact]
     public async Task Stream_RestrictsToOwner()
     {
-        await _gateway.SaveAsync(Open("a1", "owner-1"), _ct);
-        await _gateway.SaveAsync(Open("b1", "owner-2"), _ct);
+        await _gateway.AddAsync(Open("a1", "owner-1"), _ct);
+        await _gateway.AddAsync(Open("b1", "owner-2"), _ct);
 
         var mine = await ListAsync(new AccountPageRequest("owner-1", null, 10));
 
@@ -129,9 +131,9 @@ public sealed class EfAccountRepositoryTests : IAsyncLifetime
     [Fact]
     public async Task SoftDelete_HidesAccountFromEveryQuery()
     {
-        var saved = await _gateway.SaveAsync(Open("acc-1"), _ct);
-        saved.Delete(TestData.Now);
-        await _gateway.SaveAsync(saved, _ct);
+        var saved = await _gateway.AddAsync(Open("acc-1"), _ct);
+        saved.Value.Delete(TestData.Now);
+        await _gateway.UpdateAsync(saved.Value, saved.Revision, _ct);
 
         Assert.Null(await _gateway.FindByIdAsync(AccountId.Parse("acc-1"), _ct));
         Assert.False(await _gateway.ExistsByIdAsync(AccountId.Parse("acc-1"), _ct));
@@ -156,7 +158,7 @@ public sealed class EfAccountRepositoryTests : IAsyncLifetime
             Open("o1", holder: "Carlos Ruiz"),
         })
         {
-            await _gateway.SaveAsync(account, _ct);
+            await _gateway.AddAsync(account, _ct);
         }
 
         var all = new AccountPageRequest(null, null, 10);
@@ -172,7 +174,7 @@ public sealed class EfAccountRepositoryTests : IAsyncLifetime
     [InlineData("\\")]
     public async Task Search_TreatsLikeWildcardsAsLiterals(string term)
     {
-        await _gateway.SaveAsync(Open("a1"), _ct);
+        await _gateway.AddAsync(Open("a1"), _ct);
 
         var found = await _gateway.SearchAsync(new AccountSearchCriteria(HolderName: term), new AccountPageRequest(null, null, 10), _ct).ToListAsync(_ct);
 
@@ -182,9 +184,9 @@ public sealed class EfAccountRepositoryTests : IAsyncLifetime
     [Fact]
     public async Task Search_PagesWithCursorAndOwnerScope()
     {
-        await _gateway.SaveAsync(Open("a1", "owner-1"), _ct);
-        await _gateway.SaveAsync(Open("a2", "owner-1"), _ct);
-        await _gateway.SaveAsync(Open("a3", "owner-2"), _ct);
+        await _gateway.AddAsync(Open("a1", "owner-1"), _ct);
+        await _gateway.AddAsync(Open("a2", "owner-1"), _ct);
+        await _gateway.AddAsync(Open("a3", "owner-2"), _ct);
 
         var page = await _gateway.SearchAsync(new AccountSearchCriteria(), new AccountPageRequest("owner-1", AccountId.Parse("a1"), 10), _ct).ToListAsync(_ct);
 
@@ -196,7 +198,7 @@ public sealed class EfAccountRepositoryTests : IAsyncLifetime
     {
         for (var i = 0; i < 20; i++)
         {
-            await _gateway.SaveAsync(Open($"acc-{i:D2}"), _ct);
+            await _gateway.AddAsync(Open($"acc-{i:D2}"), _ct);
         }
 
         _db.Commands.Reset();
@@ -215,7 +217,7 @@ public sealed class EfAccountRepositoryTests : IAsyncLifetime
         await using var context = new AccountsDbContext(TestDb.Options(connection));
         var broken = new EfAccountRepository(context);
 
-        var save = await Assert.ThrowsAnyAsync<Exception>(() => broken.SaveAsync(Open("acc-1"), _ct));
+        var save = await Assert.ThrowsAnyAsync<Exception>(() => broken.AddAsync(Open("acc-1"), _ct));
         var find = await Assert.ThrowsAnyAsync<Exception>(() => broken.FindByIdAsync(AccountId.Parse("acc-1"), _ct));
         var exists = await Assert.ThrowsAnyAsync<Exception>(() => broken.ExistsByIdAsync(AccountId.Parse("acc-1"), _ct));
         var stream = await Assert.ThrowsAnyAsync<Exception>(async () => await broken.StreamAllAsync(new AccountPageRequest(null, null, 5), _ct).ToListAsync(_ct));
@@ -229,5 +231,5 @@ public sealed class EfAccountRepositoryTests : IAsyncLifetime
 
     [Fact]
     public async Task Save_NullAccount_Throws() =>
-        await Assert.ThrowsAsync<ArgumentNullException>(() => _gateway.SaveAsync(null!, _ct));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => _gateway.AddAsync(null!, _ct));
 }

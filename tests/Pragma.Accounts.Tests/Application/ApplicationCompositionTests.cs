@@ -68,7 +68,7 @@ public sealed class ApplicationCompositionTests
         var cache = provider.GetRequiredService<ICacheGateway>();
         var id = AccountId.Parse("acc-1");
 
-        await cache.SetAsync(TestData.Account(), TestContext.Current.CancellationToken);
+        await cache.SetAsync(TestData.Stored(), TestContext.Current.CancellationToken);
         await cache.EvictAsync(id, TestContext.Current.CancellationToken);
         await scope.ServiceProvider.GetRequiredService<IEventPublisher>()
             .PublishAsync(new AccountEvent("acc-1", "evt-1", AccountEventTypes.Created, TestData.Now, "owner-1"), TestContext.Current.CancellationToken);

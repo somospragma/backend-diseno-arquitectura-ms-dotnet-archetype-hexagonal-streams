@@ -45,7 +45,7 @@ public static class BianCurrentAccountEndpoints
     {
         var command = BianMapper.ToOpenCommand(body);
         var created = await useCase.ExecuteAsync(command, CallerIdentityFactory.From(user), ct).ConfigureAwait(false);
-        return TypedResults.Ok(BianMapper.ToView(created));
+        return TypedResults.Ok(BianMapper.ToView(created.Value));
     }
 
     internal static async Task<Ok<RetrieveCurrentAccountFacility>> UpdateAsync(
@@ -81,11 +81,11 @@ public static class BianCurrentAccountEndpoints
         CancellationToken ct)
     {
         var account = await useCase.ExecuteAsync(RouteId(currentaccountid), CallerIdentityFactory.From(user), ct).ConfigureAwait(false);
-        return TypedResults.Ok(BianMapper.ToView(account));
+        return TypedResults.Ok(BianMapper.ToView(account.Value));
     }
 
     /// <summary>
-    /// Applies the patch. The If-Match header is honored when present; otherwise the current version is read first
+    /// Applies the patch. The If-Match header is honored when present; otherwise the current revision is read first
     /// (the official contract has no precondition header, see docs/bian.md).
     /// </summary>
     private static async Task<RetrieveCurrentAccountFacility> PatchAsync(
@@ -99,15 +99,12 @@ public static class BianCurrentAccountEndpoints
     {
         var id = RouteId(currentaccountid);
         var caller = CallerIdentityFactory.From(user);
-        var expectedVersion = ETagHeader.Read(http.Request);
-        if (expectedVersion is null)
-        {
-            expectedVersion = (await reader.ExecuteAsync(id, caller, ct).ConfigureAwait(false)).Version;
-        }
+        var expected = ETagHeader.Read(http.Request)
+            ?? (await reader.ExecuteAsync(id, caller, ct).ConfigureAwait(false)).Revision;
 
-        var patched = await useCase.ExecuteAsync(id, patch, expectedVersion.Value, caller, ct).ConfigureAwait(false);
-        http.Response.Headers.ETag = ETagHeader.Format(patched.Version);
-        return BianMapper.ToView(patched);
+        var patched = await useCase.ExecuteAsync(id, patch, expected, caller, ct).ConfigureAwait(false);
+        http.Response.Headers.ETag = ETagHeader.Format(patched.Revision);
+        return BianMapper.ToView(patched.Value);
     }
 
     /// <summary>A malformed id can never exist: it is reported exactly like a missing account.</summary>

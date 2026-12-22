@@ -185,7 +185,7 @@ public sealed class TransactionalPersistenceTests : IAsyncLifetime
         await unitOfWork.ExecuteAsync(
             async ct =>
             {
-                await gateway.SaveAsync(Open("acc-1"), ct);
+                await gateway.AddAsync(Open("acc-1"), ct);
                 await publisher.PublishAsync(Event("evt-1"), ct);
                 return 0;
             },
@@ -211,7 +211,7 @@ public sealed class TransactionalPersistenceTests : IAsyncLifetime
         await Assert.ThrowsAsync<InvalidOperationException>(() => unitOfWork.ExecuteAsync<int>(
             async ct =>
             {
-                await gateway.SaveAsync(Open("acc-1"), ct);
+                await gateway.AddAsync(Open("acc-1"), ct);
                 await publisher.PublishAsync(Event("evt-1"), ct);
                 throw new InvalidOperationException("boom after both writes");
             },
@@ -234,7 +234,7 @@ public sealed class TransactionalPersistenceTests : IAsyncLifetime
         var ex = await Assert.ThrowsAsync<TechnicalException>(() => unitOfWork.ExecuteAsync(
             async ct =>
             {
-                await gateway.SaveAsync(Open("acc-2"), ct);
+                await gateway.AddAsync(Open("acc-2"), ct);
                 await publisher.PublishAsync(Event("duplicate", "acc-2"), ct);
                 return 0;
             },

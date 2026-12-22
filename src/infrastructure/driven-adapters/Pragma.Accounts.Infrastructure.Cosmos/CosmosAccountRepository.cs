@@ -26,38 +26,42 @@ internal interface IAccountDocumentStore
 }
 
 /// <summary>
-/// IAccountRepository over Azure Cosmos DB. Optimistic concurrency uses the domain version (same contract as the PostgreSQL
-/// adapter) and the document <c>_etag</c> (IfMatchEtag) to make the replace atomic. The listing cursor is the last id (keyset),
+/// IAccountRepository over Azure Cosmos DB. Optimistic concurrency uses a numeric version stored in the document (same
+/// revision as the PostgreSQL adapter) and the document <c>_etag</c> (IfMatchEtag) to make the replace atomic. The listing cursor is the last id (keyset),
 /// so continuation tokens never leak to clients.
 /// </summary>
 internal sealed class CosmosAccountRepository(IAccountDocumentStore store) : IAccountRepository
 {
-    public async Task<Account> SaveAsync(Account account, CancellationToken cancellationToken)
+    public async Task<Versioned<Account>> AddAsync(Account account, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(account);
-        var existing = await store.FindAsync(account.Id.Value, cancellationToken).ConfigureAwait(false);
         try
         {
-            if (existing is null)
-            {
-                var created = await store.CreateAsync(AccountDocumentMapper.ToDocument(account, 1, null), cancellationToken).ConfigureAwait(false);
-                return AccountDocumentMapper.ToDomain(created);
-            }
-
-            if (existing.Version != account.Version)
-            {
-                throw new ConcurrencyConflictException(account.Id.Value);
-            }
-
-            var replaced = await store.ReplaceAsync(
-                AccountDocumentMapper.ToDocument(account, account.Version + 1, existing.ETag),
-                existing.ETag ?? string.Empty,
-                cancellationToken).ConfigureAwait(false);
-            return AccountDocumentMapper.ToDomain(replaced);
+            var created = await store.CreateAsync(AccountDocumentMapper.ToDocument(account, 1, null), cancellationToken).ConfigureAwait(false);
+            return AccountDocumentMapper.ToVersioned(created);
         }
         catch (DocumentConflictException)
         {
             throw new BusinessException(ErrorCatalog.AccountAlreadyExists, $"Account {account.Id.Value} already exists");
+        }
+    }
+
+    public async Task<Versioned<Account>> UpdateAsync(Account account, Revision expected, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        var existing = await store.FindAsync(account.Id.Value, cancellationToken).ConfigureAwait(false);
+        if (existing is null || AccountDocumentMapper.ToRevision(existing.Version) != expected)
+        {
+            throw new ConcurrencyConflictException(account.Id.Value);
+        }
+
+        try
+        {
+            var replaced = await store.ReplaceAsync(
+                AccountDocumentMapper.ToDocument(account, existing.Version + 1, existing.ETag),
+                existing.ETag ?? string.Empty,
+                cancellationToken).ConfigureAwait(false);
+            return AccountDocumentMapper.ToVersioned(replaced);
         }
         catch (DocumentPreconditionFailedException)
         {
@@ -65,10 +69,10 @@ internal sealed class CosmosAccountRepository(IAccountDocumentStore store) : IAc
         }
     }
 
-    public async Task<Account?> FindByIdAsync(AccountId id, CancellationToken cancellationToken)
+    public async Task<Versioned<Account>?> FindByIdAsync(AccountId id, CancellationToken cancellationToken)
     {
         var document = await store.FindAsync(id.Value, cancellationToken).ConfigureAwait(false);
-        return document is null || document.DeletedAt is not null ? null : AccountDocumentMapper.ToDomain(document);
+        return document is null || document.DeletedAt is not null ? null : AccountDocumentMapper.ToVersioned(document);
     }
 
     public IAsyncEnumerable<Account> StreamAllAsync(AccountPageRequest page, CancellationToken cancellationToken)

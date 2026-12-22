@@ -15,7 +15,7 @@ Los terminos de esta tabla se usan tal cual en tipos, namespaces, rutas, eventos
 | Caller (llamador) | Identidad autenticada que hace la peticion: `SubjectId` (oid) e `IsAdmin` (rol `Accounts.Admin`). | `CallerIdentity` |
 | Administrator (administrador) | Llamador con el App Role `Accounts.Admin`. Puede leer cualquier cuenta y es el unico que puede eliminar. | `AccountsSecurity.AdminRole`, politica `AccountsAdmin` |
 | Soft delete (baja logica) | Eliminar marca `DeletedAt`; la fila se conserva y deja de ser visible en toda consulta. | `Account.DeletedAt`, filtro global de EF Core |
-| Version / ETag | Token de concurrencia optimista. Se expone como `ETag` y se exige como `If-Match` en PUT y PATCH. | `Account.Version`, `ETagHeader` |
+| Revision / ETag | Token de concurrencia optimista. Se expone como `ETag` y se exige como `If-Match` en PUT y PATCH. | `Revision`, `Versioned<T>`, `ETagHeader` (no es parte del agregado) |
 | Cursor | Marca opaca de paginacion por keyset: el ultimo `id` de la pagina anterior en base64url. | `PageCursor`, `AccountPageResponse.NextCursor` |
 | Stream (flujo) | Secuencia que se produce y consume elemento a elemento sin materializarla: `IAsyncEnumerable` en lecturas y `Channel` en eventos. | `IAccountRepository.StreamAllAsync`, `ChannelAccountEventHub` |
 | Channel acotado | `System.Threading.Channels.Channel` con capacidad fija (`BoundedChannelOptions`). El modo de llenado define la contrapresion: `Wait` (el productor espera) o `DropOldest` (se descarta lo mas viejo). | `OutboxRelayService`, `ChannelAccountEventHub` |

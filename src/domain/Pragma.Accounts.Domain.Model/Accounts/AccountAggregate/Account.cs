@@ -19,8 +19,7 @@ public sealed class Account : AggregateRoot<AccountId>
         AccountStatus status,
         string ownerId,
         DateTimeOffset createdAt,
-        DateTimeOffset? deletedAt,
-        long version)
+        DateTimeOffset? deletedAt)
         : base(id)
     {
         HolderName = holderName;
@@ -31,7 +30,6 @@ public sealed class Account : AggregateRoot<AccountId>
         OwnerId = ownerId;
         CreatedAt = createdAt;
         DeletedAt = deletedAt;
-        Version = version;
     }
 
     /// <summary>Holder name (personal data).</summary>
@@ -57,9 +55,6 @@ public sealed class Account : AggregateRoot<AccountId>
     /// <summary>Soft-delete timestamp. A deleted account is invisible to every query.</summary>
     public DateTimeOffset? DeletedAt { get; private set; }
 
-    /// <summary>Optimistic concurrency version, exposed to clients as the ETag. Incremented by persistence on every write.</summary>
-    public long Version { get; }
-
     public bool IsDeleted => DeletedAt is not null;
 
     /// <summary>Opens a new active account owned by <paramref name="ownerId"/> and records <see cref="AccountOpened"/>.</summary>
@@ -73,7 +68,7 @@ public sealed class Account : AggregateRoot<AccountId>
         DateTimeOffset now)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(ownerId);
-        var account = new Account(id, holderName, email, accountType, balance, AccountStatus.Active, ownerId, now, null, 0);
+        var account = new Account(id, holderName, email, accountType, balance, AccountStatus.Active, ownerId, now, null);
         account.Raise(new AccountOpened(Guid.CreateVersion7(now), now, id.Value, ownerId));
         return account;
     }
@@ -88,9 +83,8 @@ public sealed class Account : AggregateRoot<AccountId>
         AccountStatus status,
         string ownerId,
         DateTimeOffset createdAt,
-        DateTimeOffset? deletedAt,
-        long version) =>
-        new(id, holderName, email, accountType, balance, status, ownerId, createdAt, deletedAt, version);
+        DateTimeOffset? deletedAt) =>
+        new(id, holderName, email, accountType, balance, status, ownerId, createdAt, deletedAt);
 
     /// <summary>Replaces every mutable attribute (HTTP PUT) and records <see cref="AccountUpdated"/>. Identity, owner and creation date are kept.</summary>
     public void Replace(HolderName holderName, Email email, AccountType accountType, Money balance, AccountStatus status, DateTimeOffset now)

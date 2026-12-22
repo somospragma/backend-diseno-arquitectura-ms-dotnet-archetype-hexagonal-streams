@@ -9,10 +9,16 @@ namespace Pragma.Accounts.Domain.Ports.Accounts;
 /// </summary>
 public interface IAccountRepository
 {
-    /// <summary>Inserts or updates the account. Throws <c>ConcurrencyConflictException</c> when the stored version differs.</summary>
-    Task<Account> SaveAsync(Account account, CancellationToken cancellationToken);
+    /// <summary>Stores a new account.</summary>
+    Task<Versioned<Account>> AddAsync(Account account, CancellationToken cancellationToken);
 
-    Task<Account?> FindByIdAsync(AccountId id, CancellationToken cancellationToken);
+    /// <summary>
+    /// Replaces a stored account. Throws <c>ConcurrencyConflictException</c> when the stored revision is not
+    /// <paramref name="expected"/>.
+    /// </summary>
+    Task<Versioned<Account>> UpdateAsync(Account account, Revision expected, CancellationToken cancellationToken);
+
+    Task<Versioned<Account>?> FindByIdAsync(AccountId id, CancellationToken cancellationToken);
 
     /// <summary>Keyset-paginated stream ordered by id.</summary>
     IAsyncEnumerable<Account> StreamAllAsync(AccountPageRequest page, CancellationToken cancellationToken);
@@ -32,9 +38,9 @@ public interface IUnitOfWork
 /// <summary>Distributed account cache (cache-aside). A cache failure must not break the flow.</summary>
 public interface ICacheGateway
 {
-    Task<Account?> GetAsync(AccountId id, CancellationToken cancellationToken);
+    Task<Versioned<Account>?> GetAsync(AccountId id, CancellationToken cancellationToken);
 
-    Task SetAsync(Account account, CancellationToken cancellationToken);
+    Task SetAsync(Versioned<Account> account, CancellationToken cancellationToken);
 
     Task EvictAsync(AccountId id, CancellationToken cancellationToken);
 }
