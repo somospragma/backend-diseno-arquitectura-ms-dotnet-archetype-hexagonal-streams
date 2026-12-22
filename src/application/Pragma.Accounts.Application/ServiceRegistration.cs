@@ -175,9 +175,9 @@ internal sealed class NoOpEventPublisher : IEventPublisher
 /// <summary>Cache port used when Redis is not configured: every read is a miss.</summary>
 internal sealed class NoCacheGateway : ICacheGateway
 {
-    public Task<Account?> GetAsync(AccountId id, CancellationToken cancellationToken) => Task.FromResult<Account?>(null);
+    public Task<Versioned<Account>?> GetAsync(AccountId id, CancellationToken cancellationToken) => Task.FromResult<Versioned<Account>?>(null);
 
-    public Task SetAsync(Account account, CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task SetAsync(Versioned<Account> account, CancellationToken cancellationToken) => Task.CompletedTask;
 
     public Task EvictAsync(AccountId id, CancellationToken cancellationToken) => Task.CompletedTask;
 }

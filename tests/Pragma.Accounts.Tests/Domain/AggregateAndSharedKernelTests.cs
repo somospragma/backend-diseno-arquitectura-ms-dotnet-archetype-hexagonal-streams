@@ -75,7 +75,7 @@ public sealed class AggregateAndSharedKernelTests
     public void Entities_AreEqualWhenTheyShareTypeAndIdentity()
     {
         var one = TestData.Account("acc-1");
-        var same = TestData.Account("acc-1", version: 9);
+        var same = TestData.Account("acc-1", AccountStatus.Blocked);
         var other = TestData.Account("acc-2");
         Assert.Equal(one, same);
         Assert.Equal(one.GetHashCode(), same.GetHashCode());

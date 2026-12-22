@@ -21,8 +21,13 @@ public sealed class BianEndpointTests
     private readonly FakeTimeProvider _clock = new(TestData.Now);
     private readonly CancellationToken _ct = TestContext.Current.CancellationToken;
     private readonly ClaimsPrincipal _user = new(new ClaimsIdentity([new Claim("oid", "owner-1")], "test"));
-    public BianEndpointTests() =>
-        _accounts.SaveAsync(Arg.Any<Account>(), Arg.Any<CancellationToken>()).Returns(call => call.Arg<Account>());
+    public BianEndpointTests()
+    {
+        _accounts.AddAsync(Arg.Any<Account>(), Arg.Any<CancellationToken>())
+            .Returns(call => new Versioned<Account>(call.Arg<Account>(), new Revision("1")));
+        _accounts.UpdateAsync(Arg.Any<Account>(), Arg.Any<Revision>(), Arg.Any<CancellationToken>())
+            .Returns(call => new Versioned<Account>(call.Arg<Account>(), call.Arg<Revision>()));
+    }
     private GetAccountUseCase Reader() => new(_accounts, _cache);
     private PatchAccountUseCase Patcher() => new(_accounts, _unitOfWork, _events, _broadcaster, _cache, _clock);
     private static InitiateCurrentAccountFacility InitiateBody() => new()
@@ -42,14 +47,14 @@ public sealed class BianEndpointTests
         Assert.Equal("PersonalCurrentAccount", result.Value.AccountType!.Value);
         Assert.Equal("10.50", result.Value.AccountBalance!.AssetHolding);
         Assert.Equal("Enabled", result.Value.AccountStatus!.Value);
-        await _accounts.Received(1).SaveAsync(
+        await _accounts.Received(1).AddAsync(
             Arg.Is<Account>(a => a.AccountType.Value == "PERSONAL" && a.OwnerId == "owner-1" && a.Balance.Amount == 10.50m),
             _ct);
     }
     [Fact]
     public async Task Retrieve_ReturnsTheBianView_AndMapsUnknownDomainTypesToStandard()
     {
-        _accounts.FindByIdAsync(AccountId.Parse("acc-1"), _ct).Returns(TestData.Account());
+        _accounts.FindByIdAsync(AccountId.Parse("acc-1"), _ct).Returns(TestData.Stored());
         var result = await BianCurrentAccountEndpoints.RetrieveAsync("acc-1", _user, Reader(), _ct);
         Assert.Equal("acc-1", result.Value!.CurrentAccountNumber!.Account);
         Assert.Equal("StandardCurrentAccount", result.Value.AccountType!.Value);
@@ -62,7 +67,7 @@ public sealed class BianEndpointTests
     [Fact]
     public async Task Update_WithoutIfMatch_ReadsTheCurrentVersionFirst()
     {
-        _accounts.FindByIdAsync(AccountId.Parse("acc-1"), _ct).Returns(TestData.Account(version: 4));
+        _accounts.FindByIdAsync(AccountId.Parse("acc-1"), _ct).Returns(TestData.Stored(revision: "4"));
         var http = new DefaultHttpContext();
         var body = new UpdateCurrentAccountFacility { AccountStatus = new Accountstatustypevalues { Value = "Disabled" } };
         var result = await BianCurrentAccountEndpoints.UpdateAsync("acc-1", body, http, _user, Reader(), Patcher(), _ct);
@@ -72,7 +77,7 @@ public sealed class BianEndpointTests
     [Fact]
     public async Task Update_WithAStaleIfMatch_IsAConcurrencyConflict()
     {
-        _accounts.FindByIdAsync(AccountId.Parse("acc-1"), _ct).Returns(TestData.Account(version: 4));
+        _accounts.FindByIdAsync(AccountId.Parse("acc-1"), _ct).Returns(TestData.Stored(revision: "4"));
         var http = new DefaultHttpContext();
         http.Request.Headers["If-Match"] = "\"5\"";
         var body = new UpdateCurrentAccountFacility { CurrentAccountNumber = new AccountIdentification { Name = "Luis Gomez" } };
@@ -82,7 +87,7 @@ public sealed class BianEndpointTests
     [Fact]
     public async Task Control_ChangesTheStatus()
     {
-        _accounts.FindByIdAsync(AccountId.Parse("acc-1"), _ct).Returns(TestData.Account(version: 2));
+        _accounts.FindByIdAsync(AccountId.Parse("acc-1"), _ct).Returns(TestData.Stored(revision: "2"));
         var body = new ControlCurrentAccountFacility { AccountStatus = new Accountstatustypevalues { Value = "Pending" } };
         var result = await BianCurrentAccountEndpoints.ControlAsync("acc-1", body, new DefaultHttpContext(), _user, Reader(), Patcher(), _ct);
         Assert.Equal("Pending", result.Value!.AccountStatus!.Value);

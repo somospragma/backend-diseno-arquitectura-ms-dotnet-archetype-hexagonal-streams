@@ -22,7 +22,7 @@ Seguridad, rate limiting, CORS, errores RFC 7807 y correlation id son los mismos
 | `AccountBalance.CreditDebitIndicator` | (fijo `CRDT`) | El saldo del dominio nunca es negativo |
 | `AccountCurrency` | validacion | Usada si el saldo no trae moneda |
 | `AccountStatus.Accountstatustypevalues` | `AccountStatus` | `Enabled`=ACTIVE, `Disabled`=INACTIVE, `Pending`=BLOCKED. `Deleted` y `Proforma` se rechazan (400) |
-Concurrencia: `Update` y `Control` respetan `If-Match` si viene; si no, leen la version actual (el contrato oficial no tiene cabecera de precondicion).
+Concurrencia: `Update` y `Control` respetan `If-Match` si viene; si no, leen la revision actual (el contrato oficial no tiene cabecera de precondicion).
 ## Eventos
 AsyncAPI 3.0 oficial: canales `CurrentAccountFacility/Created` y `CurrentAccountFacility/Updated`. El mapeo vive en `BianMapper.ToChannel`: `AccountOpened` a `CurrentAccountFacility/Created`, `AccountUpdated` a `CurrentAccountFacility/Updated` (`AccountDeleted` no tiene canal BIAN). El ejemplo no publica eventos BIAN; el test comprueba que los canales existen en el AsyncAPI oficial.
 ## Test de contrato

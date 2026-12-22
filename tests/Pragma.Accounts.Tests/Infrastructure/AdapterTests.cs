@@ -32,18 +32,18 @@ public sealed class DistributedAccountCacheTests
     public async Task SetThenGet_RoundTripsTheAggregate_AndEvictRemoves()
     {
         var cache = Create(new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions())));
-        var account = TestData.Account(version: 7);
+        var account = TestData.Stored(revision: "7");
 
         await cache.SetAsync(account, _ct);
-        var hit = await cache.GetAsync(account.Id, _ct);
-        await cache.EvictAsync(account.Id, _ct);
+        var hit = await cache.GetAsync(account.Value.Id, _ct);
+        await cache.EvictAsync(account.Value.Id, _ct);
 
         Assert.NotNull(hit);
-        Assert.Equal("ana.perez@example.com", hit.Email.Value);
-        Assert.Equal("owner-1", hit.OwnerId);
-        Assert.Equal(7, hit.Version);
-        Assert.Equal(AccountStatus.Active, hit.Status);
-        Assert.Null(await cache.GetAsync(account.Id, _ct));
+        Assert.Equal("ana.perez@example.com", hit.Value.Email.Value);
+        Assert.Equal("owner-1", hit.Value.OwnerId);
+        Assert.Equal("7", hit.Revision.Value);
+        Assert.Equal(AccountStatus.Active, hit.Value.Status);
+        Assert.Null(await cache.GetAsync(account.Value.Id, _ct));
     }
 
     [Fact]
@@ -57,8 +57,18 @@ public sealed class DistributedAccountCacheTests
         var cache = Create(broken);
 
         Assert.Null(await cache.GetAsync(AccountId.Parse("acc-1"), _ct));
-        await cache.SetAsync(TestData.Account(), _ct);
+        await cache.SetAsync(TestData.Stored(), _ct);
         await cache.EvictAsync(AccountId.Parse("acc-1"), _ct);
+    }
+
+    [Fact]
+    public async Task Get_AnEntryWithoutRevision_WrittenByAnOlderRelease_IsAMiss()
+    {
+        var store = new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions()));
+        const string oldEntry = """{"id":"acc-1","holderName":"Ana Perez","email":"ana.perez@example.com","accountType":"SAVINGS","balance":100,"status":"ACTIVE","ownerId":"owner-1","createdAt":"2026-01-15T10:00:00+00:00","version":3}""";
+        await store.SetAsync(DistributedAccountCache.Key("acc-1"), Encoding.UTF8.GetBytes(oldEntry), _ct);
+
+        Assert.Null(await Create(store).GetAsync(AccountId.Parse("acc-1"), _ct));
     }
 
     [Fact]

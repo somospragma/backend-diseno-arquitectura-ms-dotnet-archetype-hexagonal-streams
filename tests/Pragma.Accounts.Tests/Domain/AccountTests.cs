@@ -138,7 +138,6 @@ public sealed class AccountTests
         Assert.Equal(AccountStatus.Active, account.Status);
         Assert.Equal("owner-1", account.OwnerId);
         Assert.Equal(TestData.Now, account.CreatedAt);
-        Assert.Equal(0, account.Version);
         Assert.False(account.IsDeleted);
     }
 

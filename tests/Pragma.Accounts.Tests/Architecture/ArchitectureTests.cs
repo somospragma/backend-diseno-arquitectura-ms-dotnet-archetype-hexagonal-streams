@@ -83,8 +83,13 @@ public sealed class ArchitectureTests
             .NotDependOnAny(Types().That().ResideInAssembly(EntryPointAssembly)));
 
     [Fact]
-    public void Ports_AreInterfaces() =>
-        AssertRule(Types().That().ResideInAssembly(PortsAssembly).Should().Be(Interfaces()));
+    public void Ports_AreInterfaces()
+    {
+        // Revision and Versioned<T> are the only data types of the ports: they carry the persistence token of a port call.
+        var concrete = PortsAssembly.GetExportedTypes().Where(t => !t.IsInterface).Except([typeof(Revision), typeof(Versioned<>)]);
+
+        Assert.Empty(concrete);
+    }
 
     [Fact]
     public void UseCases_AreSealed() =>

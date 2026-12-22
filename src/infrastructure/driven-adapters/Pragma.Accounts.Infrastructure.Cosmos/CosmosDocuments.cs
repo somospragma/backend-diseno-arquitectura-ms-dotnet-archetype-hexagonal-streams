@@ -1,5 +1,8 @@
+using System.Globalization;
 using System.Text.Json.Serialization;
 using Pragma.Accounts.Domain.Model.Accounts.AccountAggregate;
+using Pragma.Accounts.Domain.Ports.Accounts;
+
 namespace Pragma.Accounts.Infrastructure.Cosmos;
 /// <summary>
 /// Cosmos document of an account (persistence model, never exposed outside the adapter). The container partition key is
@@ -70,6 +73,10 @@ internal static class AccountDocumentMapper
         AccountStatusNames.TryParse(document.Status, out var status) ? status : throw new InvalidOperationException($"Stored status '{document.Status}' is not valid"),
         document.OwnerId,
         document.CreatedAt,
-        document.DeletedAt,
-        document.Version);
+        document.DeletedAt);
+
+    public static Versioned<Account> ToVersioned(AccountDocument document) => new(ToDomain(document), ToRevision(document.Version));
+
+    /// <summary>The numeric version is a detail of this adapter: outside it only the opaque revision exists.</summary>
+    public static Revision ToRevision(long version) => new(version.ToString(CultureInfo.InvariantCulture));
 }

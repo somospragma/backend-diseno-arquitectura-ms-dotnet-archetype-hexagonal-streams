@@ -23,18 +23,18 @@ public sealed class CreateAccountUseCase(
     ICacheGateway cache,
     TimeProvider clock)
 {
-    public async Task<Account> ExecuteAsync(OpenAccountCommand command, CallerIdentity caller, CancellationToken cancellationToken)
+    public async Task<Versioned<Account>> ExecuteAsync(OpenAccountCommand command, CallerIdentity caller, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
         ArgumentNullException.ThrowIfNull(caller);
         var id = AccountId.New(clock);
         var now = clock.GetUtcNow();
         var (saved, published) = await unitOfWork.ExecuteAsync(
-            ct => AccountWrites.SaveAndPublishAsync(
-                Account.Open(id, command.HolderName, command.Email, command.AccountType, command.Balance, caller.SubjectId, now),
-                accounts,
-                events,
-                ct),
+            ct =>
+            {
+                var account = Account.Open(id, command.HolderName, command.Email, command.AccountType, command.Balance, caller.SubjectId, now);
+                return AccountWrites.SaveAndPublishAsync(account, () => accounts.AddAsync(account, ct), events, ct);
+            },
             cancellationToken).ConfigureAwait(false);
         await AccountWrites.AfterCommitAsync(saved, published, cache, broadcaster, cancellationToken).ConfigureAwait(false);
         return saved;
@@ -44,17 +44,17 @@ public sealed class CreateAccountUseCase(
 /// <summary>Reads one account with cache-aside. Accounts the caller cannot access look like missing accounts.</summary>
 public sealed class GetAccountUseCase(IAccountRepository accounts, ICacheGateway cache)
 {
-    public async Task<Account> ExecuteAsync(AccountId id, CallerIdentity caller, CancellationToken cancellationToken)
+    public async Task<Versioned<Account>> ExecuteAsync(AccountId id, CallerIdentity caller, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(caller);
         var cached = await cache.GetAsync(id, cancellationToken).ConfigureAwait(false);
         if (cached is not null)
         {
-            return cached.IsAccessibleBy(caller) ? cached : throw new AccountNotFoundException(id.Value);
+            return cached.Value.IsAccessibleBy(caller) ? cached : throw new AccountNotFoundException(id.Value);
         }
 
         var account = await accounts.FindByIdAsync(id, cancellationToken).ConfigureAwait(false);
-        if (account is null || !account.IsAccessibleBy(caller))
+        if (account is null || !account.Value.IsAccessibleBy(caller))
         {
             throw new AccountNotFoundException(id.Value);
         }
@@ -83,10 +83,10 @@ public sealed class UpdateAccountUseCase(
     ICacheGateway cache,
     TimeProvider clock)
 {
-    public async Task<Account> ExecuteAsync(
+    public async Task<Versioned<Account>> ExecuteAsync(
         AccountId id,
         ReplaceAccountCommand command,
-        long expectedVersion,
+        Revision expected,
         CallerIdentity caller,
         CancellationToken cancellationToken)
     {
@@ -95,9 +95,9 @@ public sealed class UpdateAccountUseCase(
         var (saved, published) = await unitOfWork.ExecuteAsync(
             async ct =>
             {
-                var account = await AccountWrites.LoadForWriteAsync(accounts, id, caller, expectedVersion, ct).ConfigureAwait(false);
+                var (account, current) = await AccountWrites.LoadForWriteAsync(accounts, id, caller, expected, ct).ConfigureAwait(false);
                 account.Replace(command.HolderName, command.Email, command.AccountType, command.Balance, command.Status, clock.GetUtcNow());
-                return await AccountWrites.SaveAndPublishAsync(account, accounts, events, ct).ConfigureAwait(false);
+                return await AccountWrites.SaveAndPublishAsync(account, () => accounts.UpdateAsync(account, current, ct), events, ct).ConfigureAwait(false);
             },
             cancellationToken).ConfigureAwait(false);
         await AccountWrites.AfterCommitAsync(saved, published, cache, broadcaster, cancellationToken).ConfigureAwait(false);
@@ -114,10 +114,10 @@ public sealed class PatchAccountUseCase(
     ICacheGateway cache,
     TimeProvider clock)
 {
-    public async Task<Account> ExecuteAsync(
+    public async Task<Versioned<Account>> ExecuteAsync(
         AccountId id,
         AccountPatch patch,
-        long expectedVersion,
+        Revision expected,
         CallerIdentity caller,
         CancellationToken cancellationToken)
     {
@@ -126,9 +126,9 @@ public sealed class PatchAccountUseCase(
         var (saved, published) = await unitOfWork.ExecuteAsync(
             async ct =>
             {
-                var account = await AccountWrites.LoadForWriteAsync(accounts, id, caller, expectedVersion, ct).ConfigureAwait(false);
+                var (account, current) = await AccountWrites.LoadForWriteAsync(accounts, id, caller, expected, ct).ConfigureAwait(false);
                 account.Apply(patch, clock.GetUtcNow());
-                return await AccountWrites.SaveAndPublishAsync(account, accounts, events, ct).ConfigureAwait(false);
+                return await AccountWrites.SaveAndPublishAsync(account, () => accounts.UpdateAsync(account, current, ct), events, ct).ConfigureAwait(false);
             },
             cancellationToken).ConfigureAwait(false);
         await AccountWrites.AfterCommitAsync(saved, published, cache, broadcaster, cancellationToken).ConfigureAwait(false);
@@ -145,15 +145,15 @@ public sealed class DeleteAccountUseCase(
     ICacheGateway cache,
     TimeProvider clock)
 {
-    public async Task ExecuteAsync(AccountId id, long? expectedVersion, CallerIdentity caller, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(AccountId id, Revision? expected, CallerIdentity caller, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(caller);
         var (saved, published) = await unitOfWork.ExecuteAsync(
             async ct =>
             {
-                var account = await AccountWrites.LoadForWriteAsync(accounts, id, caller, expectedVersion, ct).ConfigureAwait(false);
+                var (account, current) = await AccountWrites.LoadForWriteAsync(accounts, id, caller, expected, ct).ConfigureAwait(false);
                 account.Delete(clock.GetUtcNow());
-                return await AccountWrites.SaveAndPublishAsync(account, accounts, events, ct).ConfigureAwait(false);
+                return await AccountWrites.SaveAndPublishAsync(account, () => accounts.UpdateAsync(account, current, ct), events, ct).ConfigureAwait(false);
             },
             cancellationToken).ConfigureAwait(false);
         await AccountWrites.AfterCommitAsync(saved, published, cache, broadcaster, cancellationToken).ConfigureAwait(false);
@@ -203,7 +203,7 @@ public sealed class GetCreditScoreUseCase(IAccountRepository accounts, ICreditSc
     {
         ArgumentNullException.ThrowIfNull(caller);
         var account = await accounts.FindByIdAsync(accountId, cancellationToken).ConfigureAwait(false);
-        if (account is null || !account.IsAccessibleBy(caller))
+        if (account is null || !account.Value.IsAccessibleBy(caller))
         {
             throw new AccountNotFoundException(accountId.Value);
         }
@@ -217,20 +217,21 @@ internal static class AccountWrites
     public static AccountPageRequest PageFor(CallerIdentity caller, AccountId? after, int limit) =>
         new(caller.IsAdmin ? null : caller.SubjectId, after, PageLimits.Clamp(limit));
 
-    public static async Task<Account> LoadForWriteAsync(
+    /// <summary>Loads an accessible account and checks the revision the client expects, when it sent one.</summary>
+    public static async Task<Versioned<Account>> LoadForWriteAsync(
         IAccountRepository accounts,
         AccountId id,
         CallerIdentity caller,
-        long? expectedVersion,
+        Revision? expected,
         CancellationToken cancellationToken)
     {
         var account = await accounts.FindByIdAsync(id, cancellationToken).ConfigureAwait(false);
-        if (account is null || !account.IsAccessibleBy(caller))
+        if (account is null || !account.Value.IsAccessibleBy(caller))
         {
             throw new AccountNotFoundException(id.Value);
         }
 
-        if (expectedVersion is { } expected && expected != account.Version)
+        if (expected is { } revision && revision != account.Revision)
         {
             throw new ConcurrencyConflictException(id.Value);
         }
@@ -242,13 +243,13 @@ internal static class AccountWrites
     /// Saves the aggregate and, only after the save succeeded, hands its recorded domain events to the publication
     /// port (the outbox row joins the same unit of work).
     /// </summary>
-    public static async Task<(Account Saved, IReadOnlyList<AccountEvent> Published)> SaveAndPublishAsync(
+    public static async Task<(Versioned<Account> Saved, IReadOnlyList<AccountEvent> Published)> SaveAndPublishAsync(
         Account account,
-        IAccountRepository accounts,
+        Func<Task<Versioned<Account>>> save,
         IEventPublisher events,
         CancellationToken cancellationToken)
     {
-        var saved = await accounts.SaveAsync(account, cancellationToken).ConfigureAwait(false);
+        var saved = await save().ConfigureAwait(false);
         var published = new List<AccountEvent>();
         foreach (var domainEvent in account.DequeueEvents().OfType<AccountDomainEvent>())
         {
@@ -262,13 +263,13 @@ internal static class AccountWrites
 
     /// <summary>Runs after the transaction committed: drop the stale cache entry and notify live subscribers.</summary>
     public static async Task AfterCommitAsync(
-        Account saved,
+        Versioned<Account> saved,
         IReadOnlyList<AccountEvent> published,
         ICacheGateway cache,
         IEventBroadcaster broadcaster,
         CancellationToken cancellationToken)
     {
-        await cache.EvictAsync(saved.Id, cancellationToken).ConfigureAwait(false);
+        await cache.EvictAsync(saved.Value.Id, cancellationToken).ConfigureAwait(false);
         foreach (var accountEvent in published)
         {
             await broadcaster.BroadcastAsync(accountEvent, cancellationToken).ConfigureAwait(false);

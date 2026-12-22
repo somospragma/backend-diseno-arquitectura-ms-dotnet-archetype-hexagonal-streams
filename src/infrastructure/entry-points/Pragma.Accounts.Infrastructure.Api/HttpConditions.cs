@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -14,19 +13,19 @@ using Pragma.Accounts.Domain.Ports.Accounts;
 
 namespace Pragma.Accounts.Infrastructure.Api;
 
-/// <summary>ETag / If-Match handling for optimistic concurrency. The ETag is the account version, quoted.</summary>
+/// <summary>ETag / If-Match handling for optimistic concurrency. The ETag is the revision of the account, quoted.</summary>
 public static class ETagHeader
 {
-    public static string Format(long version) => $"\"{version.ToString(CultureInfo.InvariantCulture)}\"";
+    public static string Format(Revision revision) => $"\"{revision.Value}\"";
 
-    /// <summary>Reads the version from If-Match (strong or weak validator). 428 when absent, 412 when it cannot match.</summary>
-    public static long Require(HttpRequest request)
+    /// <summary>Reads the revision from If-Match (strong or weak validator). 428 when absent, 412 when it cannot match.</summary>
+    public static Revision Require(HttpRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         return Read(request) ?? throw new BusinessException(ErrorCatalog.PreconditionRequired);
     }
 
-    public static long? Read(HttpRequest request)
+    public static Revision? Read(HttpRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (!request.Headers.TryGetValue("If-Match", out var values) || values.Count == 0)
@@ -41,9 +40,9 @@ public static class ETagHeader
         }
 
         raw = raw.Trim('"');
-        return long.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out var version)
-            ? version
-            : throw new BusinessException(ErrorCatalog.PreconditionFailed);
+        return string.IsNullOrWhiteSpace(raw)
+            ? throw new BusinessException(ErrorCatalog.PreconditionFailed)
+            : new Revision(raw);
     }
 }
 

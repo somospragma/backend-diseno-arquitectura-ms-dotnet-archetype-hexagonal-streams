@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Text.RegularExpressions;
 using Pragma.Accounts.Domain.Model.Accounts.AccountAggregate;
 using Pragma.Accounts.Domain.Model.SharedKernel;
 using Pragma.Accounts.Domain.Ports.Accounts;
@@ -43,6 +44,20 @@ public sealed class DddArchitectureTests
             Assert.DoesNotContain(memberTypes, type => IsRoot(type));
         });
     }
+    /// <summary>The version belongs to persistence: no type of the model carries one (ADR 0004).</summary>
+    [Fact]
+    public void Model_CarriesNoVersionOrRevision()
+    {
+        var offenders = ModelAssembly.GetTypes()
+            .SelectMany(t => t.GetMembers(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+            .Where(m => m is PropertyInfo or FieldInfo)
+            .Where(m => Regex.IsMatch(m.Name, "^<?_?(row)?(version|revision|etag)(>k__BackingField)?$", RegexOptions.IgnoreCase))
+            .Select(m => $"{m.DeclaringType!.Name}.{m.Name}")
+            .ToList();
+
+        Assert.True(offenders.Count == 0, $"The domain model must not carry a version: {string.Join(", ", offenders)}");
+    }
+
     [Fact]
     public void Repositories_OnlyExposeAggregateRootsValueObjectsAndCriteria()
     {
@@ -116,6 +131,7 @@ public sealed class DddArchitectureTests
     private static bool IsAllowedInRepository(Type type) =>
         type == typeof(void) || type == typeof(Task) || type == typeof(string) || type == typeof(decimal) || type == typeof(CancellationToken)
         || type == typeof(DateTimeOffset) || type == typeof(Guid) || type.IsPrimitive
+        || type == typeof(Revision)
         || typeof(IValueObject).IsAssignableFrom(type) || IsRoot(type)
         || type.Name.EndsWith("Criteria", StringComparison.Ordinal) || type.Name.EndsWith("PageRequest", StringComparison.Ordinal);
     /// <summary>Context of a type: first namespace segment after Model/Ports/UseCases, unless it is the shared kernel or a technical folder.</summary>

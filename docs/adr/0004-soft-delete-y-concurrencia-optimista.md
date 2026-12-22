@@ -6,8 +6,10 @@
 ## Decision
 
 - Baja logica: `DELETE` marca `deleted_at`; la fila se conserva. Un filtro global de EF Core (`HasQueryFilter(a => a.DeletedAt == null)`) la oculta de toda consulta; solo el guardado del propio agregado usa `IgnoreQueryFilters`. Los indices parciales (`WHERE deleted_at IS NULL`) mantienen el costo de las consultas.
-- Concurrencia optimista: `Account.Version` (numero entero) es el token de concurrencia de EF Core (`IsConcurrencyToken`) y lo incrementa el adaptador en cada escritura. Se expone como `ETag`. `PUT` y `PATCH` exigen `If-Match`: `412` si esta desactualizado y `428` si falta. En `DELETE` el `If-Match` es opcional y, si se envia y esta desactualizado, responde `412`. Un conflicto detectado por la base de datos (`DbUpdateConcurrencyException`) se traduce al mismo 412.
-- Se eligio un contador propio en lugar de `xmin` de PostgreSQL para que el mismo modelo funcione con SQLite en las pruebas rapidas y para que la version viaje en la cache y en el agregado sin depender de una columna del motor.
+- Concurrencia optimista: la version es un detalle de persistencia. El agregado `Account` no la conoce. La guardan las entidades de los adaptadores (`version` en PostgreSQL, con `IsConcurrencyToken`; `Version` en el documento de Cosmos) y fuera de ellos solo viaja una `Revision` opaca junto al agregado (`Versioned<Account>`, definida en los puertos).
+- El repositorio separa `AddAsync` (cuenta nueva) de `UpdateAsync(cuenta, revisionEsperada)`. Los casos de uso comparan la revision que envia el cliente con la actual antes de modificar.
+- La revision se expone como `ETag`. `PUT` y `PATCH` exigen `If-Match`: `412` si esta desactualizado y `428` si falta. En `DELETE` el `If-Match` es opcional y, si se envia y esta desactualizado, responde `412`. Un conflicto detectado por la base de datos (`DbUpdateConcurrencyException`) se traduce al mismo 412.
+- Se eligio un contador propio en lugar de `xmin` de PostgreSQL para que el mismo modelo funcione con SQLite en las pruebas rapidas sin depender de una columna del motor.
 
 ## Alternativas descartadas
 
